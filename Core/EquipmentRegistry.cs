@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
@@ -18,6 +18,7 @@ namespace SolastaExpandedEquipmentMod
         private static bool ammunitionRegistered;
         private static bool cloaksRegistered;
         private static bool shieldsRegistered;
+        private static bool accessoriesRegistered;
 
         private static bool armorFailureReported;
         private static bool weaponsFailureReported;
@@ -29,24 +30,18 @@ namespace SolastaExpandedEquipmentMod
         private static bool ammunitionFailureReported;
         private static bool cloaksFailureReported;
         private static bool shieldsFailureReported;
+        private static bool accessoriesFailureReported;
 
         // Temporary picker-isolation switches. Rings and Wands are enabled;
         // WandItems.cs further narrows registration to one wand at a time.
-        // Staves remain skipped. All other categories, including Cloaks and Shields, stay enabled.
         private const bool DIAGNOSTIC_SKIP_RINGS = false;
         private const bool DIAGNOSTIC_SKIP_WANDS = false;
-        private const bool DIAGNOSTIC_SKIP_STAVES = true;
+        private const bool DIAGNOSTIC_SKIP_STAVES = false;
         private static bool ringsSkipReported;
         private static bool wandsSkipReported;
         private static bool stavesSkipReported;
 
-        // TEMPORARY STARTUP ISOLATION TEST:
-        // This test combines the original Group 1 with Gloves only from Group 2.
-        // Enabled: Armor, Weapons, Rings, Wands, Boots, Gloves.
-        // Skipped: Staves, Ammunition, Cloaks, and Shields.
-        private const int DIAGNOSTIC_ACTIVE_GROUP = 1;
-        private static readonly HashSet<string> reportedGroupSkippedCategories =
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Keep registry diagnostics for malformed user-content definitions.
 
         // Avoid repeating the same diagnostic line while registration is retrying.
         private static readonly HashSet<string> reportedPickerDefinitionProblems =
@@ -85,7 +80,7 @@ namespace SolastaExpandedEquipmentMod
             stavesRegistered = DIAGNOSTIC_SKIP_STAVES
                 ? ReportSkippedCategory("Staves", ref stavesSkipReported)
                 : RegisterTestGroupCategory(
-                    "Staves", 2, stavesRegistered, ref stavesFailureReported,
+                    "Staves", 1, stavesRegistered, ref stavesFailureReported,
                     () => StaffItems.Register());
 
             ammunitionRegistered = RegisterTestGroupCategory(
@@ -97,8 +92,12 @@ namespace SolastaExpandedEquipmentMod
                 () => CloaksItems.Register());
 
             shieldsRegistered = RegisterTestGroupCategory(
-                "Shields", 2, shieldsRegistered, ref shieldsFailureReported,
+                "Shields", 1, shieldsRegistered, ref shieldsFailureReported,
                 () => ShieldItems.Register());
+
+            accessoriesRegistered = RegisterTestGroupCategory(
+                "Additional accessories", 1, accessoriesRegistered, ref accessoriesFailureReported,
+                () => AdditionalEquipmentItems.Register());
 
             // Inspect all custom item definitions after each registration pass.
             // This records the exact definition if an item was created without the
@@ -114,7 +113,8 @@ namespace SolastaExpandedEquipmentMod
                    stavesRegistered &&
                    ammunitionRegistered &&
                    cloaksRegistered &&
-                   shieldsRegistered;
+                   shieldsRegistered &&
+                   accessoriesRegistered;
         }
 
         private static bool RegisterTestGroupCategory(
@@ -124,20 +124,8 @@ namespace SolastaExpandedEquipmentMod
             ref bool failureReported,
             System.Func<bool> register)
         {
-            if (categoryGroup != DIAGNOSTIC_ACTIVE_GROUP)
-            {
-                if (reportedGroupSkippedCategories.Add(categoryName))
-                {
-                    Debug.LogWarning(
-                        "[Solasta Expanded Equipment][StartupIsolation] " +
-                        "Skipping " + categoryName + " because it belongs to diagnostic group " +
-                        categoryGroup + "; active group is " + DIAGNOSTIC_ACTIVE_GROUP + ".");
-                }
-
-                // Treat the intentionally skipped category as complete for this test.
-                return true;
-            }
-
+            // The former diagnostic group gate suppressed Cloaks and Arrows/Bolts.
+            // Always run every category in normal campaign builds.
             return RegisterCategory(
                 categoryName, alreadyRegistered, ref failureReported, register);
         }

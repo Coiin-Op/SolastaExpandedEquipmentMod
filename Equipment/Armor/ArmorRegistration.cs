@@ -14,13 +14,15 @@ namespace SolastaExpandedEquipmentMod
         private static bool wizardRegistered, sorcererRegistered, warlockRegistered, druidRegistered;
         private static bool plateRegistered, clericPlateRegistered, halfPlateRegistered;
         private static bool breastplateRegistered, chainMailRegistered, chainShirtRegistered;
-        private static bool scaleMailRegistered, hideRegistered, studdedLeatherRegistered, leatherRegistered;
+        private static bool scaleMailRegistered, hideRegistered, studdedLeatherRegistered, paddedRegistered, leatherRegistered;
+        private static bool nobleGarbRegistered;
 
         private static bool wizardFailureReported, sorcererFailureReported, warlockFailureReported, druidFailureReported;
         private static bool plateFailureReported, clericPlateFailureReported, halfPlateFailureReported;
         private static bool breastplateFailureReported, chainMailFailureReported, chainShirtFailureReported;
         private static bool scaleMailFailureReported, hideFailureReported, studdedLeatherFailureReported;
-        private static bool leatherFailureReported;
+        private static bool paddedFailureReported, leatherFailureReported;
+        private static bool nobleGarbFailureReported;
 
         public static void Initialize(UnityModManager.ModEntry entry)
         {
@@ -50,6 +52,13 @@ namespace SolastaExpandedEquipmentMod
                     ref sorcererFailureReported, () => SorcererArmor.Register(itemDb, mod));
                 warlockRegistered = RegisterFamily(itemDb, "Warlock armor", warlockRegistered,
                     ref warlockFailureReported, () => WarlockArmor.Register(itemDb, mod));
+
+                // Register the seven Noble colorways after the three source armor
+                // families exist. Each color receives +1, +2, and +3 versions.
+                nobleGarbRegistered = RegisterFamily(itemDb, "Noble-color wizard, sorcerer, and warlock garb",
+                    nobleGarbRegistered, ref nobleGarbFailureReported,
+                    () => WizardAdventuringGarb.Register(itemDb, mod));
+
                 druidRegistered = RegisterFamily(itemDb, "Druid armor", druidRegistered,
                     ref druidFailureReported, () => DruidArmor.Register(itemDb, mod));
 
@@ -72,14 +81,17 @@ namespace SolastaExpandedEquipmentMod
                     ref hideFailureReported, () => HideArmor.Register(itemDb, mod));
                 studdedLeatherRegistered = RegisterFamily(itemDb, "Studded leather armor", studdedLeatherRegistered,
                     ref studdedLeatherFailureReported, () => StuddedLeatherArmor.Register(itemDb, mod));
+                paddedRegistered = RegisterFamily(itemDb, "Padded leather armor", paddedRegistered,
+                    ref paddedFailureReported, () => PaddedArmor.Register(itemDb, mod));
                 leatherRegistered = RegisterFamily(itemDb, "Leather armor", leatherRegistered,
                     ref leatherFailureReported, () => LeatherArmor.Register(itemDb, mod));
 
-                return wizardRegistered && sorcererRegistered && warlockRegistered && druidRegistered &&
+                return wizardRegistered && sorcererRegistered && warlockRegistered &&
+                       nobleGarbRegistered && druidRegistered &&
                        plateRegistered && clericPlateRegistered && halfPlateRegistered &&
                        breastplateRegistered && chainMailRegistered && chainShirtRegistered &&
                        scaleMailRegistered && hideRegistered && studdedLeatherRegistered &&
-                       leatherRegistered;
+                       paddedRegistered && leatherRegistered;
             }
             catch (Exception ex)
             {

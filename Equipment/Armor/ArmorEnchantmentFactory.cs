@@ -321,9 +321,27 @@ namespace SolastaExpandedEquipmentMod
                     appearanceSourceId == "Warlock_Armor" ||
                     appearanceSourceId == "SorcererArmor")
                 {
-                    SetMember(itemPresentation, "useArmorAddressableName", true);
-                    SetMember(itemPresentation, "armorAddressableName", appearanceSourceId);
-                    SetMember(itemPresentation, "isArmorAddressableNameGenderSpecific", false);
+                    // Keep the source item's actual model key. For example,
+                    // SorcererArmor is the definition ID, while its addressable
+                    // model key is "Sorcerer". Replacing one with the other
+                    // leaves the item icon intact but the worn model invisible.
+                    bool hasGenderSpecificAddressables =
+                        itemPresentation.IsArmorAddressableNameGenderSpecific &&
+                        (!string.IsNullOrEmpty(itemPresentation.MaleArmorAddressableName) ||
+                         !string.IsNullOrEmpty(itemPresentation.FemaleArmorAddressableName));
+                    bool hasSharedAddressable = !itemPresentation.IsArmorAddressableNameGenderSpecific &&
+                        !string.IsNullOrEmpty(itemPresentation.ArmorAddressableName);
+                    if (!itemPresentation.UseArmorAddressableName ||
+                        (!hasSharedAddressable && !hasGenderSpecificAddressables))
+                    {
+                        string addressableName = itemPresentation.ArmorAddressableName;
+                        if (string.IsNullOrEmpty(addressableName))
+                            addressableName = appearanceSource.Name;
+
+                        SetMember(itemPresentation, "useArmorAddressableName", true);
+                        SetMember(itemPresentation, "armorAddressableName", addressableName);
+                        SetMember(itemPresentation, "isArmorAddressableNameGenderSpecific", false);
+                    }
                 }
                 else if (string.Equals(source.ArmorDescription.ArmorType, "PlateType",
                              StringComparison.OrdinalIgnoreCase) ||
@@ -433,7 +451,9 @@ namespace SolastaExpandedEquipmentMod
                 itemDb.Add(item);
                 bool registered = itemDb.GetElement(itemId, true) != null;
                 if (registered)
-                    Debug.Log(LogPrefix + "Registered armor enchantment " + title + ".");
+                    Debug.Log(LogPrefix + "Registered armor enchantment " + title +
+                        " | UsesArmorAddressable=" + itemPresentation.UseArmorAddressableName
+                        + " | ArmorAddressable=" + itemPresentation.ArmorAddressableName + ".");
                 else
                     Debug.LogError(LogPrefix + "Registration verification failed for " + title + ".");
                 return registered;

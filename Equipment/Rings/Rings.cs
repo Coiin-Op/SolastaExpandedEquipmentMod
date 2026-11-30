@@ -41,13 +41,169 @@ namespace SolastaExpandedEquipmentMod
 
             bool slotRings = RingSlotItems.Register(itemDb);
             bool additionalRings = RegisterAdditionalRings(itemDb);
+            bool sorceryPointRings = RegisterSorceryPointRings(itemDb);
 
             Debug.Log(LogPrefix + "Ring registration results: Free Movement=" + freeMovement +
                 ", Knock=" + knock + ", Invisibility=" + invisibility +
                 ", Spell-slot rings=" + slotRings +
-                ", Additional rings=" + additionalRings + ".");
+                ", Additional rings=" + additionalRings +
+                ", Sorcery Point rings=" + sorceryPointRings + ".");
 
-            return freeMovement && knock && invisibility && slotRings && additionalRings;
+            return freeMovement && knock && invisibility && slotRings && additionalRings && sorceryPointRings;
+        }
+
+        private sealed class SorceryPointRingSpec
+        {
+            internal readonly string Id;
+            internal readonly string Title;
+            internal readonly string Rarity;
+            internal readonly int Bonus;
+
+            internal SorceryPointRingSpec(string id, string title, string rarity, int bonus)
+            {
+                Id = id;
+                Title = title;
+                Rarity = rarity;
+                Bonus = bonus;
+            }
+        }
+
+        private static readonly SorceryPointRingSpec[] SorceryPointRingSpecs =
+        {
+            new SorceryPointRingSpec("ChombiesRing", "Chombies Ring", "Rare", 4),
+            new SorceryPointRingSpec("ChombiesGreaterRing", "Chombies Greater Ring", "VeryRare", 6),
+            new SorceryPointRingSpec("ChombiesMasterRing", "Chombies Master Ring", "Legendary", 9)
+        };
+
+        private static bool RegisterSorceryPointRings(Database<ItemDefinition> itemDb)
+        {
+            Database<FeatureDefinitionAttributeModifier> featureDb =
+                DatabaseRepository.GetDatabase<FeatureDefinitionAttributeModifier>();
+            if (itemDb == null || featureDb == null)
+            {
+                Debug.LogError(LogPrefix + "Could not register Chombies rings: item or attribute-modifier database unavailable.");
+                return false;
+            }
+
+            ItemDefinition template = FindItemTemplate(itemDb, "RingDarkvision", "FingerSlot", false);
+            ItemPropertyDescription propertyTemplate = FindPropertyTemplate(itemDb);
+            FeatureDefinitionAttributeModifier sorceryTemplate =
+                featureDb.GetElement("AttributeModifierSorcererSorceryPointsBase", true);
+            if (template == null || template.GuiPresentation == null || propertyTemplate == null ||
+                sorceryTemplate == null || sorceryTemplate.ModifiedAttribute != "SorceryPoints")
+            {
+                Debug.LogError(LogPrefix + "Could not find suitable ring/property templates or the Sorcery Points attribute feature.");
+                return false;
+            }
+
+            bool success = true;
+            foreach (SorceryPointRingSpec spec in SorceryPointRingSpecs)
+            {
+                success = RegisterSorceryPointRing(itemDb, featureDb, template, propertyTemplate,
+                    sorceryTemplate, spec) && success;
+            }
+
+            return success;
+        }
+
+        private static bool RegisterSorceryPointRing(
+            Database<ItemDefinition> itemDb,
+            Database<FeatureDefinitionAttributeModifier> featureDb,
+            ItemDefinition template,
+            ItemPropertyDescription propertyTemplate,
+            FeatureDefinitionAttributeModifier sorceryTemplate,
+            SorceryPointRingSpec spec)
+        {
+            string featureId = spec.Id + "SorceryPoints";
+            FeatureDefinitionAttributeModifier bonus = featureDb.GetElement(featureId, true);
+            bool newFeature = bonus == null;
+            if (newFeature)
+            {
+                bonus = UnityEngine.Object.Instantiate(sorceryTemplate);
+                if (bonus == null)
+                    return false;
+                bonus.ForceName(featureId);
+                bonus.SetUserContentGUID(Guid.NewGuid().ToString());
+                bonus.IsUserContent = true;
+            }
+
+            GuiPresentation featurePresentation = sorceryTemplate.GuiPresentation == null
+                ? new GuiPresentation()
+                : new GuiPresentation(sorceryTemplate.GuiPresentation);
+            featurePresentation.Title = spec.Title;
+            featurePresentation.Description = "Increases your maximum Sorcery Points by " + spec.Bonus + " while worn.";
+            bool featureConfigured =
+                SetMember(bonus, "modifiedAttribute", "SorceryPoints") &&
+                SetEnumMember(bonus, "modifierOperation", "Additive") &&
+                SetMember(bonus, "modifierValue", spec.Bonus) &&
+                SetMember(bonus, "guiPresentation", featurePresentation);
+            if (!featureConfigured)
+            {
+                Debug.LogError(LogPrefix + "Could not configure Sorcery Point feature for " + spec.Title + ".");
+                if (newFeature)
+                    UnityEngine.Object.Destroy(bonus);
+                return false;
+            }
+
+            if (newFeature)
+                featureDb.Add(bonus);
+            bonus = featureDb.GetElement(featureId, true);
+            if (bonus == null)
+                return false;
+
+            ItemDefinition item = itemDb.GetElement(spec.Id, true);
+            bool newItem = item == null;
+            if (newItem)
+            {
+                item = UnityEngine.Object.Instantiate(template);
+                if (item == null)
+                    return false;
+                item.ForceName(spec.Id);
+                item.SetUserContentGUID(Guid.NewGuid().ToString());
+                item.IsUserContent = true;
+            }
+
+            GuiPresentation itemPresentation = template.GuiPresentation == null
+                ? new GuiPresentation()
+                : new GuiPresentation(template.GuiPresentation);
+            itemPresentation.Title = spec.Title;
+            itemPresentation.Description = featurePresentation.Description;
+
+            ItemPropertyDescription property = new ItemPropertyDescription(propertyTemplate);
+            bool propertyConfigured =
+                SetMember(property, "appliesOnItemOnly", false) &&
+                SetEnumMember(property, "type", "Feature") &&
+                SetMember(property, "featureDefinition", bonus) &&
+                SetMember(property, "conditionDefinition", null) &&
+                SetEnumMember(property, "knowledgeAffinity", "ActiveAndVisible");
+
+            bool itemConfigured = propertyConfigured &&
+                SetMember(item, "guiPresentation", itemPresentation) &&
+                SetMember(item, "magical", true) &&
+                SetMember(item, "requiresAttunement", true) &&
+                SetEnumMember(item, "itemRarity", spec.Rarity) &&
+                SetMember(item, "isUsableDevice", false) &&
+                SetMember(item, "usableDeviceDescription", null) &&
+                SetMember(item, "staticProperties", new List<ItemPropertyDescription> { property });
+
+            if (!itemConfigured)
+            {
+                Debug.LogError(LogPrefix + "Could not configure " + spec.Title + ".");
+                if (newItem)
+                    UnityEngine.Object.Destroy(item);
+                return false;
+            }
+
+            if (newItem)
+                itemDb.Add(item);
+
+            bool registered = itemDb.GetElement(spec.Id, true) != null;
+            if (registered)
+                Debug.Log(LogPrefix + "Registered " + spec.Title + " with +" + spec.Bonus + " maximum Sorcery Points.");
+            else
+                Debug.LogError(LogPrefix + "Registration verification failed for " + spec.Title + ".");
+
+            return registered;
         }
 
         private static bool RegisterAdditionalRings(Database<ItemDefinition> itemDb)

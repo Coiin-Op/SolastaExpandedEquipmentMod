@@ -61,6 +61,8 @@
   <ItemGroup>
     <Compile Include="Core\ActiveEquipmentBonusesTooltip.cs" />
     <Compile Include="Core\StartupDiagnostic.cs" />
+    <Compile Include="Equipment\Accessories\GreaterRadiantAmulet.cs" />
+    <Compile Include="Equipment\Accessories\RadiantAmulet.cs" />
     <Compile Include="Equipment\Armor\CloaksItems.cs" />
     <Compile Include="Equipment\Armor\ShieldCombatPatch.cs" />
     <Compile Include="Equipment\Armor\ShieldItems.cs" />
@@ -76,6 +78,7 @@
     <Compile Include="Equipment\Armor\HideArmor.cs" />
     <Compile Include="Equipment\Armor\LeatherArmor.cs" />
     <Compile Include="Equipment\Armor\PlateArmor.cs" />
+    <Compile Include="Equipment\Armor\PaddedArmor.cs" />
     <Compile Include="Equipment\Armor\ClericPlateArmor.cs" />
     <Compile Include="Equipment\Armor\HalfPlateArmor.cs" />
     <Compile Include="Equipment\Armor\ArmorEnchantmentFactory.cs" />
@@ -89,6 +92,11 @@
     <Compile Include="Equipment\Armor\WizardArmor.cs" />
     <Compile Include="Core\EquipmentRegistry.cs" />
     <Compile Include="Equipment\Boots\Boots.cs" />
+    <Compile Include="Equipment\Accessories\AdditionalEquipmentItems.cs" />
+    <Compile Include="Equipment\Accessories\RaceChangingEquipmentPatch.cs" />
+    <Compile Include="Equipment\Accessories\CircletAbilityCapPatch.cs" />
+    <Compile Include="Equipment\Accessories\MigrainesCircletPenaltyPatch.cs" />
+    <Compile Include="Equipment\Weapons\PactKeeperSlotRecoveryPatch.cs" />
     <Compile Include="Equipment\Rings\Rings.cs" />
     <Compile Include="Equipment\Weapons\AmmunitionEffectProxyPatch.cs" />
     <Compile Include="Equipment\Weapons\ChromaticOrbSpellFactory.cs" />
@@ -100,6 +108,7 @@
     <Compile Include="Equipment\Weapons\AdvancedLongswordFactory.cs" />
     <Compile Include="Equipment\Weapons\WeaponRegistration.cs" />
     <Compile Include="ItemDatabaseExporter.cs" />
+    <Compile Include="CampaignMerchantStock.cs" />
     <Compile Include="Main.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Equipment\Armor\WizardAdventuringGarb.cs" />

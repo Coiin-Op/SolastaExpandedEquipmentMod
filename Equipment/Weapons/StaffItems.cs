@@ -155,6 +155,19 @@ namespace SolastaExpandedEquipmentMod
                 new SpellCost("Dimension Door", 1, "DimensionDoor"),
                 new SpellCost("Misty Step", 1, "MistyStep"));
 
+            success &= RegisterPactKeeperStaff(itemDb);
+            success &= RegisterDailyStaff(itemDb, "StaffOfRulership", "Staff of Rulership", "Rare",
+                new[] { new DailySpell("Command", 3, "Command"), new DailySpell("Charm Person", 3, "CharmPerson") });
+            success &= RegisterDailyStaff(itemDb, "StaffOfResurrection", "Staff of Resurrection", "Legendary",
+                new[] { new DailySpell("Heal", 1, "Heal"), new DailySpell("Resurrection", 1, "Resurrection") });
+            success &= RegisterDailyStaff(itemDb, "StaffOfMisdirection", "Staff of Misdirection", "VeryRare",
+                new[] { new DailySpell("Darkness", 3, "Darkness"), new DailySpell("Improved Invisibility", 3, "ImprovedInvisibility"),
+                    new DailySpell("Darkvision", 3, "Darkvision"), new DailySpell("See Invisibility", 3, "SeeInvisibility") });
+            success &= RegisterDailyStaff(itemDb, "StaffOfThePriest", "Staff of the Priest", "VeryRare",
+                new[] { new DailySpell("Guidance", 3, "Guidance"), new DailySpell("Remove Curse", 3, "RemoveCurse"),
+                    new DailySpell("Aid", 3, "Aid"), new DailySpell("Bless", 3, "Bless"),
+                    new DailySpell("Guardian of Faith", 3, "GuardianOfFaith") });
+
             Debug.Log(LogPrefix + "Staff registration completed: " + success + ".");
             return success;
         }
@@ -203,7 +216,8 @@ namespace SolastaExpandedEquipmentMod
         }
 
         private static bool RegisterDailyStaff(
-            Database<ItemDefinition> itemDb, string itemId, string title, string rarity, DailySpell[] dailySpells)
+            Database<ItemDefinition> itemDb, string itemId, string title, string rarity,
+            DailySpell[] dailySpells, params FeatureDefinition[] additionalFeatures)
         {
             if (itemDb.GetElement(itemId, true) != null)
                 return true;
@@ -225,7 +239,37 @@ namespace SolastaExpandedEquipmentMod
 
             UsableDeviceDescription device = RingItems.CreateSpellFunctionsByRecharge(itemDb, functions);
             string description = string.Join("; ", details.ToArray()) + ". Each spell's uses recharge at dawn.";
-            return RegisterStaff(itemDb, itemId, title, rarity, description, device, false);
+            return RegisterStaff(itemDb, itemId, title, rarity, description, device, false, additionalFeatures);
+        }
+
+        private static bool RegisterPactKeeperStaff(Database<ItemDefinition> itemDb)
+        {
+            FeatureDefinitionMagicAffinity bonus = AdditionalEquipmentItems.PactKeeperBonus();
+            FeatureDefinitionPower recovery = AdditionalEquipmentItems.PactKeeperRecoveryPower();
+            if (bonus == null || recovery == null) return false;
+            bool registered = RegisterStaff(itemDb, "StaffOfThePactKeeper", "Staff of the Pact Keeper", "VeryRare",
+                "Grants Warlocks +1 to spell attack rolls and spell save DCs. As an action once per day, recover one expended Warlock spell slot. Recharges at dawn.",
+                null, false, bonus, recovery);
+            if (!registered) return false;
+
+            ItemDefinition staff = itemDb.GetElement("StaffOfThePactKeeper", true);
+            Database<CharacterClassDefinition> classDb = DatabaseRepository.GetDatabase<CharacterClassDefinition>();
+            CharacterClassDefinition warlock = null;
+            if (classDb != null)
+            {
+                foreach (CharacterClassDefinition candidate in classDb.GetAllElements())
+                {
+                    if (candidate == null) continue;
+                    string name = candidate.Name ?? string.Empty;
+                    string title = candidate.GuiPresentation == null ? string.Empty : candidate.GuiPresentation.Title ?? string.Empty;
+                    if (name.IndexOf("Warlock", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Warlock", StringComparison.OrdinalIgnoreCase) >= 0)
+                    { warlock = candidate; break; }
+                }
+            }
+            if (warlock != null)
+                RingItems.SetMember(staff, "requiredAttunementClasses", new List<CharacterClassDefinition> { warlock });
+            return true;
         }
 
         private static SpellDefinition FindSpell(Database<SpellDefinition> spellDb, string[] ids, string titleFragment)
@@ -258,7 +302,7 @@ namespace SolastaExpandedEquipmentMod
             if (itemDb.GetElement(itemId, true) != null)
                 return true;
             ItemDefinition template = FindStaffTemplate(itemDb);
-            if (template == null || device == null)
+            if (template == null)
                 return false;
 
             ItemDefinition item = UnityEngine.Object.Instantiate(template);
@@ -275,7 +319,7 @@ namespace SolastaExpandedEquipmentMod
             SetMember(item, "magical", true);
             SetMember(item, "requiresAttunement", true);
             SetEnumMember(item, "itemRarity", rarity);
-            SetMember(item, "isUsableDevice", true);
+            SetMember(item, "isUsableDevice", device != null);
             SetMember(item, "usableDeviceDescription", device);
 
             List<FeatureDefinition> staticFeatures = new List<FeatureDefinition>();

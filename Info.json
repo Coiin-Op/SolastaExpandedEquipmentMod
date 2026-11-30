@@ -2,8 +2,9 @@
   "Id": "SolastaExpandedEquipmentMod",
   "DisplayName": "Solasta Expanded Equipment",
   "Author": "Scott",
-  "Version": "3.0.0",
+  "Version": "3.0.3",
   "ManagerVersion": "0.23.2a",
   "AssemblyName": "SolastaExpandedEquipmentMod.dll",
-  "EntryMethod": "SolastaExpandedEquipmentMod.Main.Load"
+  "EntryMethod": "SolastaExpandedEquipmentMod.Main.Load",
+  "HomePage": "https://www.nexusmods.com/solastacrownofthemagister/mods/300"
 }

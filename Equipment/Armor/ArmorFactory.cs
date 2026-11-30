@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Reflection;
 using UnityModManagerNet;
 
@@ -102,10 +102,11 @@ namespace SolastaExpandedEquipmentMod
                         SetField(presentation, "useArmorAddressableName", true);
                         SetField(presentation, "armorAddressableName", "ClothesWizard");
                     }
-                    else if (familyId == "WarlocksArmor" || familyId == "DruidsArmor")
+                    else if (familyId == "WarlocksArmor" || familyId == "DruidsArmor" ||
+                             familyId == "SorcerersArmor")
                     {
                         SetField(presentation, "useArmorAddressableName", true);
-                        SetField(presentation, "armorAddressableName", appearanceSource.Name);
+                        SetField(presentation, "armorAddressableName", appearanceSource.ItemPresentation.ArmorAddressableName);
                     }
 
                     SetField(presentation, "isArmorAddressableNameGenderSpecific", false);

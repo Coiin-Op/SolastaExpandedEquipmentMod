@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections.Generic;
 using UnityModManagerNet;
 using UnityEngine;
 
@@ -10,6 +11,7 @@ namespace SolastaExpandedEquipmentMod
         private static UnityModManager.ModEntry mod;
 
         private static bool equipmentRegistered;
+        private static bool campaignItemsDistributed;
 
         private static bool itemDatabaseReadyLogged;
         private static bool spellDatabaseReadyLogged;
@@ -64,6 +66,22 @@ namespace SolastaExpandedEquipmentMod
                 "ActiveEquipmentBonusesTooltip.Initialize",
                 () => ActiveEquipmentBonusesTooltip.Initialize());
 
+            StartupDiagnostic.RunStep(
+                "RaceChangingEquipmentPatch.Initialize",
+                () => RaceChangingEquipmentPatch.Initialize());
+
+            StartupDiagnostic.RunStep(
+                "PactKeeperSlotRecoveryPatch.Initialize",
+                () => PactKeeperSlotRecoveryPatch.Initialize());
+
+            StartupDiagnostic.RunStep(
+                "CircletAbilityCapPatch.Initialize",
+                () => CircletAbilityCapPatch.Initialize());
+
+            StartupDiagnostic.RunStep(
+                "MigrainesCircletPenaltyPatch.Initialize",
+                () => MigrainesCircletPenaltyPatch.Initialize());
+
             entry.OnUpdate = OnUpdate;
 
             StartupDiagnostic.Checkpoint(
@@ -86,7 +104,11 @@ namespace SolastaExpandedEquipmentMod
             float deltaTime)
         {
             if (equipmentRegistered)
+            {
+                if (!campaignItemsDistributed)
+                    campaignItemsDistributed = CampaignMerchantStock.AddToCampaignMerchants(mod);
                 return;
+            }
 
             try
             {
@@ -157,8 +179,19 @@ namespace SolastaExpandedEquipmentMod
                 StartupDiagnostic.Checkpoint(
                     "EquipmentRegistry.RegisterAll BEGIN");
 
+                HashSet<string> itemNamesBeforeRegistration =
+                    CampaignMerchantStock.SnapshotItemNames();
                 bool registrationComplete =
                     EquipmentRegistry.RegisterAll();
+                CampaignMerchantStock.CaptureNewItems(
+                    itemNamesBeforeRegistration, mod);
+
+                // Register any items produced by a partial pass immediately.
+                // A later optional category can fail without invalidating the
+                // equipment definitions that were already added.
+                campaignItemsDistributed =
+                    CampaignMerchantStock.AddToCampaignMerchants(mod) ||
+                    campaignItemsDistributed;
 
                 if (!registrationComplete)
                 {
