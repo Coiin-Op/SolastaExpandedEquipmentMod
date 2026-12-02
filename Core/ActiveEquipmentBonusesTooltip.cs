@@ -8,11 +8,14 @@ using UnityEngine;
 namespace SolastaExpandedEquipmentMod
 {
     /// <summary>
-    /// Adds a live summary of the character's currently active feature bonuses
-    /// to the character portrait hover tooltip.
+    /// Adds a live summary of the character's currently active attribute,
+    /// saving throw, and other feature bonuses to the character portrait
+    /// hover tooltip.
     ///
-    /// The summary is built from RulesetCharacter.EnumerateFeaturesToBrowse,
-    /// so it reports active game features rather than item descriptions.
+    /// Damage resistances, immunities, vulnerabilities, and damage reduction
+    /// are displayed by CharacterResistanceTooltipPatch in ScottsSolastaMod.
+    /// This patch deliberately skips damage-affinity features so the two
+    /// tooltip patches do not display the same defenses twice.
     /// </summary>
     internal static class ActiveEquipmentBonusesTooltip
     {
@@ -99,7 +102,6 @@ namespace SolastaExpandedEquipmentMod
             }
         }
 
-
         // Resolve Unity's UI layout helper at runtime so this mod does not
         // need a compile-time reference to UnityEngine.UI.dll.
         private static void RebuildTooltipLayout(RectTransform rectTransform)
@@ -146,10 +148,9 @@ namespace SolastaExpandedEquipmentMod
 
         private static string BuildSummary(RulesetCharacter character)
         {
-            // Only use the game's active equipment feature collection.
-            // EnumerateFeaturesToBrowse also includes ancestry, class, feats,
-            // conditions, and other character features, which made this popup noisy.
-            List<FeatureDefinition> features = GetActiveEquipmentFeatures(character);
+            List<FeatureDefinition> features = new List<FeatureDefinition>();
+            character.EnumerateFeaturesToBrowse<FeatureDefinition>(features);
+
             if (features.Count == 0)
                 return null;
 
@@ -159,20 +160,6 @@ namespace SolastaExpandedEquipmentMod
                 new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, int> saveBonuses =
                 new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            HashSet<string> resistances =
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            HashSet<string> damageImmunities =
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            HashSet<string> vulnerabilities =
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            HashSet<string> conditionImmunities =
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            HashSet<string> movementEffects =
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            Dictionary<string, int> reductions =
-                new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            HashSet<string> otherEffects =
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (FeatureDefinition feature in features)
             {
@@ -181,77 +168,31 @@ namespace SolastaExpandedEquipmentMod
 
                 FeatureDefinitionAttributeModifier attribute =
                     feature as FeatureDefinitionAttributeModifier;
+
                 if (attribute != null)
                 {
-                    AddAttributeBonus(attribute, attributeBonuses, otherEffects);
+                    AddAttributeBonus(attribute, attributeBonuses);
                     continue;
                 }
 
                 FeatureDefinitionSavingThrowAffinity savingThrow =
                     feature as FeatureDefinitionSavingThrowAffinity;
+
                 if (savingThrow != null)
                 {
                     AddSavingThrowBonuses(savingThrow, saveBonuses);
                     continue;
                 }
 
-                FeatureDefinitionDamageAffinity damage =
-                    feature as FeatureDefinitionDamageAffinity;
-                if (damage != null)
-                {
-                    AddDamageDefense(
-                        damage, resistances, damageImmunities, vulnerabilities, reductions);
+                // Damage-affinity features are intentionally handled only by
+                // ScottsSolastaMod.CharacterResistanceTooltipPatch.
+                if (feature is FeatureDefinitionDamageAffinity)
                     continue;
-                }
 
-                FeatureDefinitionConditionAffinity conditionAffinity =
-                    feature as FeatureDefinitionConditionAffinity;
-                if (conditionAffinity != null)
-                {
-                    if (conditionAffinity.ConditionAffinityType ==
-                        RuleDefinitions.ConditionAffinityType.Immunity)
-                    {
-                        string conditionName = FormatIdentifier(conditionAffinity.ConditionType, "Condition");
-                        if (!string.IsNullOrEmpty(conditionName))
-                            conditionImmunities.Add(conditionName);
-                    }
-                    continue;
-                }
-
-                FeatureDefinitionMovementAffinity movement =
-                    feature as FeatureDefinitionMovementAffinity;
-                if (movement != null)
-                {
-                    if (movement.ImmuneDifficultTerrain)
-                        movementEffects.Add("Ignores difficult terrain");
-                    continue;
-                }
-
-                // Keep other equipment features only when they have a usable
-                // presentation title. Never print raw localization keys or
-                // the generic NoContentTitle placeholder.
-                string title = GetFeatureTitle(feature);
-                if (!string.IsNullOrEmpty(title))
-                    otherEffects.Add(title);
             }
 
             AddDictionaryLines(lines, attributeBonuses, "Attribute bonuses");
             AddSavingThrowLine(lines, saveBonuses);
-
-            if (resistances.Count > 0)
-                lines.Add("Resistant to: " + JoinSorted(resistances));
-            if (damageImmunities.Count > 0)
-                lines.Add("Immune to damage: " + JoinSorted(damageImmunities));
-            if (vulnerabilities.Count > 0)
-                lines.Add("Vulnerable to: " + JoinSorted(vulnerabilities));
-            if (reductions.Count > 0)
-                lines.Add("Damage reduced: " + JoinSortedReductions(reductions));
-            if (conditionImmunities.Count > 0)
-                lines.Add("Condition immunities: " + JoinSorted(conditionImmunities));
-            if (movementEffects.Count > 0)
-                lines.Add("Movement: " + JoinSorted(movementEffects));
-            if (otherEffects.Count > 0)
-                lines.Add("Other equipment effects: " + JoinSorted(otherEffects));
 
             if (lines.Count == 0)
                 return null;
@@ -259,65 +200,9 @@ namespace SolastaExpandedEquipmentMod
             return string.Join("\n", lines.ToArray());
         }
 
-        private static List<FeatureDefinition> GetActiveEquipmentFeatures(RulesetCharacter character)
-        {
-            List<FeatureDefinition> result = new List<FeatureDefinition>();
-            IDictionary activeItemFeatures = ReadMember(character, "activeItemFeatures") as IDictionary;
-            if (activeItemFeatures == null)
-                return result;
-
-            HashSet<FeatureDefinition> seen = new HashSet<FeatureDefinition>();
-            foreach (DictionaryEntry entry in activeItemFeatures)
-            {
-                IEnumerable itemFeatures = entry.Value as IEnumerable;
-                if (itemFeatures == null)
-                    continue;
-
-                foreach (object candidate in itemFeatures)
-                {
-                    FeatureDefinition feature = candidate as FeatureDefinition;
-                    if (feature != null && seen.Add(feature))
-                        result.Add(feature);
-                }
-            }
-
-            return result;
-        }
-
-        private static string FormatIdentifier(string value, string prefix)
-        {
-            if (string.IsNullOrEmpty(value))
-                return null;
-
-            if (!string.IsNullOrEmpty(prefix) &&
-                value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                value = value.Substring(prefix.Length);
-
-            return SplitWords(value);
-        }
-
-        private static string SplitWords(string value)
-        {
-            if (string.IsNullOrEmpty(value))
-                return null;
-
-            System.Text.StringBuilder builder = new System.Text.StringBuilder();
-            for (int i = 0; i < value.Length; i++)
-            {
-                char current = value[i];
-                if (i > 0 && char.IsUpper(current) &&
-                    (char.IsLower(value[i - 1]) || char.IsDigit(value[i - 1])))
-                    builder.Append(' ');
-                builder.Append(current);
-            }
-
-            return builder.ToString();
-        }
-
         private static void AddAttributeBonus(
             FeatureDefinitionAttributeModifier feature,
-            Dictionary<string, int> bonuses,
-            HashSet<string> otherEffects)
+            Dictionary<string, int> bonuses)
         {
             string attribute = Convert.ToString(ReadMember(feature, "modifiedAttribute"));
             object valueObject = ReadMember(feature, "modifierValue");
@@ -334,7 +219,6 @@ namespace SolastaExpandedEquipmentMod
             if (!string.IsNullOrEmpty(operation) &&
                 operation.IndexOf("Add", StringComparison.OrdinalIgnoreCase) < 0)
             {
-                otherEffects.Add(attribute + " " + operation + " " + value);
                 return;
             }
 
@@ -379,41 +263,6 @@ namespace SolastaExpandedEquipmentMod
                 int current;
                 bonuses.TryGetValue(ability, out current);
                 bonuses[ability] = current + amount;
-            }
-        }
-
-        private static void AddDamageDefense(
-            FeatureDefinitionDamageAffinity feature,
-            HashSet<string> resistances,
-            HashSet<string> immunities,
-            HashSet<string> vulnerabilities,
-            Dictionary<string, int> reductions)
-        {
-            string damageType = feature.DamageType;
-            if (string.IsNullOrEmpty(damageType))
-                return;
-
-            string title = GetDamageTypeTitle(damageType);
-
-            if (feature.FlatDamageReduction > 0)
-            {
-                int current;
-                if (!reductions.TryGetValue(title, out current) ||
-                    feature.FlatDamageReduction > current)
-                    reductions[title] = feature.FlatDamageReduction;
-            }
-
-            switch (feature.DamageAffinityType)
-            {
-                case RuleDefinitions.DamageAffinityType.Resistance:
-                    resistances.Add(title);
-                    break;
-                case RuleDefinitions.DamageAffinityType.Immunity:
-                    immunities.Add(title);
-                    break;
-                case RuleDefinitions.DamageAffinityType.Vulnerability:
-                    vulnerabilities.Add(title);
-                    break;
             }
         }
 
@@ -480,65 +329,6 @@ namespace SolastaExpandedEquipmentMod
         private static string FormatSigned(int value)
         {
             return value > 0 ? "+" + value : value.ToString();
-        }
-
-        private static string GetDamageTypeTitle(string damageType)
-        {
-            Database<DamageDefinition> database =
-                DatabaseRepository.GetDatabase<DamageDefinition>();
-
-            DamageDefinition definition =
-                database == null ? null : database.GetElement(damageType, true);
-
-            if (definition != null)
-                return definition.FormatTitle();
-
-            return damageType.StartsWith("Damage", StringComparison.Ordinal)
-                ? damageType.Substring("Damage".Length)
-                : damageType;
-        }
-
-        private static string GetFeatureTitle(FeatureDefinition feature)
-        {
-            if (feature == null)
-                return null;
-
-            GuiPresentation presentation = feature.GuiPresentation;
-            string title = presentation == null ? null : presentation.Title;
-            if (string.IsNullOrEmpty(title))
-                return null;
-
-            // Solasta stores many titles as keys such as Feature/&FooTitle.
-            // Do not leak those raw keys into the tooltip, and omit its generic
-            // placeholder for features that intentionally have no content title.
-            if (title.IndexOf("NoContentTitle", StringComparison.OrdinalIgnoreCase) >= 0)
-                return null;
-
-            int marker = title.IndexOf("/&", StringComparison.Ordinal);
-            if (marker >= 0)
-                title = title.Substring(marker + 2);
-
-            if (title.EndsWith("Title", StringComparison.OrdinalIgnoreCase))
-                title = title.Substring(0, title.Length - "Title".Length);
-
-            return SplitWords(title);
-        }
-
-        private static string JoinSorted(HashSet<string> values)
-        {
-            List<string> sorted = new List<string>(values);
-            sorted.Sort(StringComparer.OrdinalIgnoreCase);
-            return string.Join(", ", sorted.ToArray());
-        }
-
-        private static string JoinSortedReductions(Dictionary<string, int> values)
-        {
-            List<string> sorted = new List<string>();
-            foreach (KeyValuePair<string, int> pair in values)
-                sorted.Add(pair.Key + " by " + pair.Value);
-
-            sorted.Sort(StringComparer.OrdinalIgnoreCase);
-            return string.Join(", ", sorted.ToArray());
         }
 
         private static object ReadMember(object target, string name)

@@ -380,6 +380,8 @@ namespace SolastaExpandedEquipmentMod
                 return FamilyIs(attackerFamily, "Dragon") ? 1 : 0;
             if (ItemIs(itemName, "ShieldVsDragonsPlus2"))
                 return FamilyIs(attackerFamily, "Dragon") ? 1 : 0;
+            if (ItemIs(itemName, "WyrmsBaneShield"))
+                return FamilyIs(attackerFamily, "Dragon") ? 1 : 0;
 
             // Special shield: +1 universally, +2 total vs Fey, +3 total vs Elementals.
             if (ItemIs(itemName, "ShieldVsFeyAndElementalsPlus1"))

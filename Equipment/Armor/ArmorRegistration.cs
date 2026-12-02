@@ -1,6 +1,7 @@
-﻿using System;
-using UnityModManagerNet;
+﻿
+using System;
 using UnityEngine;
+using UnityModManagerNet;
 
 namespace SolastaExpandedEquipmentMod
 {
@@ -16,6 +17,7 @@ namespace SolastaExpandedEquipmentMod
         private static bool breastplateRegistered, chainMailRegistered, chainShirtRegistered;
         private static bool scaleMailRegistered, hideRegistered, studdedLeatherRegistered, paddedRegistered, leatherRegistered;
         private static bool nobleGarbRegistered;
+        private static bool mantleRegistered;
 
         private static bool wizardFailureReported, sorcererFailureReported, warlockFailureReported, druidFailureReported;
         private static bool plateFailureReported, clericPlateFailureReported, halfPlateFailureReported;
@@ -23,6 +25,7 @@ namespace SolastaExpandedEquipmentMod
         private static bool scaleMailFailureReported, hideFailureReported, studdedLeatherFailureReported;
         private static bool paddedFailureReported, leatherFailureReported;
         private static bool nobleGarbFailureReported;
+        private static bool mantleFailureReported;
 
         public static void Initialize(UnityModManager.ModEntry entry)
         {
@@ -86,12 +89,16 @@ namespace SolastaExpandedEquipmentMod
                 leatherRegistered = RegisterFamily(itemDb, "Leather armor", leatherRegistered,
                     ref leatherFailureReported, () => LeatherArmor.Register(itemDb, mod));
 
+                mantleRegistered = RegisterFamily(itemDb, "Mantle of the Wyrm Hunter",
+                        mantleRegistered, ref mantleFailureReported,
+                        () => MantleOfTheWyrmHunter.Register(itemDb, mod));
+
                 return wizardRegistered && sorcererRegistered && warlockRegistered &&
                        nobleGarbRegistered && druidRegistered &&
                        plateRegistered && clericPlateRegistered && halfPlateRegistered &&
                        breastplateRegistered && chainMailRegistered && chainShirtRegistered &&
                        scaleMailRegistered && hideRegistered && studdedLeatherRegistered &&
-                       paddedRegistered && leatherRegistered;
+                       paddedRegistered && leatherRegistered && mantleRegistered;
             }
             catch (Exception ex)
             {
@@ -142,7 +149,7 @@ namespace SolastaExpandedEquipmentMod
 
         private static void LogAppearanceSources(Database<ItemDefinition> itemDb)
         {
-            string[] ids = { "ClothesWizard", "SorcererArmor", "Warlock_Armor", "LeatherDruid" };
+            string[] ids = { "ClothesWizard", "SorcererArmor", "Warlock_Armor", "LeatherDruid", "DragonPlateArmor" };
             mod.Logger.Log("[SolastaExpandedEquipmentMod] Checking armor appearance sources.");
 
             foreach (string id in ids)

@@ -17,17 +17,23 @@ namespace SolastaExpandedEquipmentMod
             public readonly string DisplayName;
             public readonly string Description;
             public readonly string ResistanceDamageType;
+            public readonly string TemplateName;
+            public readonly bool UseTemplateAppearance;
 
             public ShieldSpec(
                 string itemId,
                 string displayName,
                 string description,
-                string resistanceDamageType = null)
+                string resistanceDamageType = null,
+                string templateName = null,
+                bool useTemplateAppearance = false)
             {
                 ItemId = itemId;
                 DisplayName = displayName;
                 Description = description;
                 ResistanceDamageType = resistanceDamageType;
+                TemplateName = templateName;
+                UseTemplateAppearance = useTemplateAppearance;
             }
         }
 
@@ -134,7 +140,13 @@ namespace SolastaExpandedEquipmentMod
                 new ShieldSpec("ShieldVsSorrAkkathPlus2", "Shield +2, +3 vs Sorr-Akkath",
                     "+2 AC against all attacks and +3 AC total against Sorr-Akkath."),
                 new ShieldSpec("ShieldVsMissilesPlus2", "Shield +2, +3 vs Missiles",
-                    "+2 AC against all attacks and +3 AC total against ranged weapon and projectile attacks.")
+                    "+2 AC against all attacks and +3 AC total against ranged weapon and projectile attacks."),
+
+                // Dreadwyrm set shield: use the vanilla +3 shield for both its rules
+                // and its complete item presentation/model.
+                new ShieldSpec("WyrmsBaneShield", "Wyrm's Bane",
+                    "+3 AC against all attacks and +4 AC total against Dragon-family attackers.",
+                    null, "Shield+3", true)
             };
 
             int succeeded = 0;
@@ -172,10 +184,12 @@ namespace SolastaExpandedEquipmentMod
 
                     bool resistanceReady = EnsureResistanceFeature(itemDb, existing, spec);
                     bool isPlusTwo = spec.ItemId.EndsWith("Plus2", StringComparison.OrdinalIgnoreCase);
-                    bool existingIconUpdated = ApplyShieldIcon(itemDb, existing, isPlusTwo);
+                    bool isPlusThree = string.Equals(spec.TemplateName, "Shield+3", StringComparison.OrdinalIgnoreCase);
+                    string existingIconSource = spec.TemplateName ?? (isPlusTwo ? "Shield+2" : "Shield_Wooden");
+                    bool existingIconUpdated = ApplyShieldIcon(itemDb, existing, existingIconSource);
                     bool existingGuiReady = EnsureGuiItemDefinition(existing);
                     Debug.Log(LogPrefix + "Already registered: " + spec.DisplayName +
-                        " | UniversalACBonus=" + (isPlusTwo ? "+2" : "+1") + " | ResistanceReady=" + resistanceReady +
+                        " | UniversalACBonus=" + (isPlusThree ? "+3" : (isPlusTwo ? "+2" : "+1")) + " | ResistanceReady=" + resistanceReady +
                         " | GuiWrapperReady=" + existingGuiReady +
                         " | UnidentifiedDescriptionReady=" + existingUnidentifiedDescriptionReady +
                         " | TierIconUpdated=" + existingIconUpdated +
@@ -186,9 +200,12 @@ namespace SolastaExpandedEquipmentMod
                 // Clone the matching vanilla tier so its native universal AC bonus
                 // remains intact. Keep the ordinary Shield model; use the tier icon.
                 bool plusTwo = spec.ItemId.EndsWith("Plus2", StringComparison.OrdinalIgnoreCase);
-                string templateName = plusTwo ? "Shield+2" : "Shield+1";
+                bool plusThree = string.Equals(spec.TemplateName, "Shield+3", StringComparison.OrdinalIgnoreCase);
+                string templateName = spec.TemplateName ?? (plusTwo ? "Shield+2" : "Shield+1");
                 ItemDefinition shieldSource = itemDb.GetElement(templateName, true);
-                ItemDefinition appearanceSource = itemDb.GetElement("Shield", true);
+                ItemDefinition appearanceSource = spec.UseTemplateAppearance
+                    ? shieldSource
+                    : itemDb.GetElement("Shield", true);
 
                 if (shieldSource == null || shieldSource.ArmorDescription == null ||
                     shieldSource.GuiPresentation == null || shieldSource.ItemPresentation == null)
@@ -234,7 +251,8 @@ namespace SolastaExpandedEquipmentMod
                     return false;
                 }
 
-                bool iconUpdated = ApplyShieldIcon(itemDb, shield, plusTwo);
+                string iconSourceName = spec.TemplateName ?? (plusTwo ? "Shield+2" : "Shield_Wooden");
+                bool iconUpdated = ApplyShieldIcon(itemDb, shield, iconSourceName);
 
                 itemDb.Add(shield);
                 ItemDefinition registered = itemDb.GetElement(spec.ItemId, true);
@@ -250,7 +268,7 @@ namespace SolastaExpandedEquipmentMod
 
                 bool guiReady = EnsureGuiItemDefinition(registered);
                 Debug.Log(LogPrefix + "Registered " + spec.DisplayName +
-                    " | Template=" + templateName + " | UniversalACBonus=" + (plusTwo ? "+2" : "+1") +
+                    " | Template=" + templateName + " | UniversalACBonus=" + (plusThree ? "+3" : (plusTwo ? "+2" : "+1")) +
                     " | ConditionalBonus=" + GetConditionalDescription(spec.ItemId) +
                     " | DamageResistance=" + (spec.ResistanceDamageType ?? "None") +
                     " | GuiWrapperReady=" + guiReady +
@@ -653,7 +671,7 @@ namespace SolastaExpandedEquipmentMod
         private static bool ApplyShieldIcon(
             Database<ItemDefinition> itemDb,
             ItemDefinition customShield,
-            bool plusTwo)
+            string iconSourceName)
         {
             if (itemDb == null || customShield == null || customShield.GuiPresentation == null)
             {
@@ -662,12 +680,12 @@ namespace SolastaExpandedEquipmentMod
                 return false;
             }
 
-            ItemDefinition iconSource = itemDb.GetElement(plusTwo ? "Shield+2" : "Shield_Wooden", true);
+            ItemDefinition iconSource = itemDb.GetElement(iconSourceName, true);
             if (iconSource == null || iconSource.GuiPresentation == null ||
                 iconSource.GuiPresentation.SpriteReference == null)
             {
                 Debug.LogWarning(LogPrefix +
-                    "Icon source for " + (plusTwo ? "Shield+2" : "Shield_Wooden") + " or its sprite is unavailable.");
+                    "Icon source for " + iconSourceName + " or its sprite is unavailable.");
                 return false;
             }
 
@@ -679,7 +697,7 @@ namespace SolastaExpandedEquipmentMod
             if (assigned)
             {
                 Debug.Log(LogPrefix +
-                    "Applied " + (plusTwo ? "+2" : "+1 wooden") + " shield icon | IconOnly=True | ShieldRulesCopied=False");
+                    "Applied " + iconSourceName + " shield icon | IconOnly=True | ShieldRulesCopied=False");
             }
             else
             {

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
@@ -301,6 +301,11 @@ namespace SolastaExpandedEquipmentMod
                         " (template=" + armorSourceId + ", appearance=" + appearanceSourceId + ").");
                     return false;
                 }
+
+                // Temporary diagnostic: inspect the original Dragon Plate definition
+                // before the cloned item's StaticProperties list is replaced below.
+                if (string.Equals(armorSourceId, "DragonPlateArmor", StringComparison.Ordinal))
+                    DumpArmorTemplateForDiagnostics(source);
 
                 ItemDefinition item = UnityEngine.Object.Instantiate(source);
                 if (item == null)
@@ -730,6 +735,122 @@ namespace SolastaExpandedEquipmentMod
                     foreach (ItemPropertyDescription property in item.StaticProperties)
                         if (property != null)
                             return property;
+            return null;
+        }
+
+        private static void DumpArmorTemplateForDiagnostics(ItemDefinition item)
+        {
+            if (item == null)
+                return;
+
+            Debug.Log(LogPrefix + "===== BEGIN ARMOR TEMPLATE DIAGNOSTIC: " + item.Name + " =====");
+            Debug.Log(LogPrefix + "Armor ID=" + item.Name +
+                " | ArmorClass=" + FormatDiagnosticValue(GetMemberValue(item.ArmorDescription, "armorClassValue")) +
+                " | ArmorType=" + FormatDiagnosticValue(GetMemberValue(item.ArmorDescription, "armorType")) +
+                " | StaticPropertiesCount=" + (item.StaticProperties == null ? 0 : item.StaticProperties.Count));
+
+            DumpDiagnosticMembers(item.ArmorDescription, "ArmorDescription", 0);
+            DumpDiagnosticMembers(item.ItemPresentation, "ItemPresentation", 0);
+
+            if (item.StaticProperties != null)
+            {
+                for (int i = 0; i < item.StaticProperties.Count; i++)
+                {
+                    ItemPropertyDescription property = item.StaticProperties[i];
+                    string propertyPrefix = "StaticProperties[" + i + "]";
+                    if (property == null)
+                    {
+                        Debug.Log(LogPrefix + propertyPrefix + " = <null>");
+                        continue;
+                    }
+
+                    DumpDiagnosticMembers(property, propertyPrefix, 0);
+                    object feature = GetMemberValue(property, "featureDefinition");
+                    object condition = GetMemberValue(property, "conditionDefinition");
+                    if (feature != null)
+                        DumpDiagnosticMembers(feature, propertyPrefix + ".FeatureDefinition", 0);
+                    if (condition != null)
+                        DumpDiagnosticMembers(condition, propertyPrefix + ".ConditionDefinition", 0);
+                }
+            }
+
+            Debug.Log(LogPrefix + "===== END ARMOR TEMPLATE DIAGNOSTIC: " + item.Name + " =====");
+        }
+
+        private static void DumpDiagnosticMembers(object target, string prefix, int depth)
+        {
+            if (target == null)
+            {
+                Debug.Log(LogPrefix + prefix + " = <null>");
+                return;
+            }
+
+            Type type = target.GetType();
+            Debug.Log(LogPrefix + prefix + " | RuntimeType=" + type.FullName);
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            HashSet<string> logged = new HashSet<string>();
+
+            for (Type current = type; current != null; current = current.BaseType)
+            {
+                foreach (FieldInfo field in current.GetFields(flags | BindingFlags.DeclaredOnly))
+                {
+                    if (field.IsStatic || !logged.Add(field.Name))
+                        continue;
+                    try
+                    {
+                        object value = field.GetValue(target);
+                        Debug.Log(LogPrefix + prefix + "." + field.Name + " = " + FormatDiagnosticValue(value));
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.Log(LogPrefix + prefix + "." + field.Name + " = <read failed: " + ex.GetType().Name + ">");
+                    }
+                }
+
+                foreach (PropertyInfo property in current.GetProperties(flags | BindingFlags.DeclaredOnly))
+                {
+                    if (property.GetIndexParameters().Length != 0 || property.GetGetMethod(true) == null ||
+                        !logged.Add(property.Name))
+                        continue;
+                    try
+                    {
+                        object value = property.GetValue(target, null);
+                        Debug.Log(LogPrefix + prefix + "." + property.Name + " = " + FormatDiagnosticValue(value));
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.Log(LogPrefix + prefix + "." + property.Name + " = <read failed: " + ex.GetType().Name + ">");
+                    }
+                }
+            }
+        }
+
+        private static string FormatDiagnosticValue(object value)
+        {
+            if (value == null)
+                return "<null>";
+            if (value is string || value.GetType().IsPrimitive || value.GetType().IsEnum || value is decimal)
+                return Convert.ToString(value);
+            UnityEngine.Object unityObject = value as UnityEngine.Object;
+            if (unityObject != null)
+                return unityObject.name + " (" + value.GetType().Name + ")";
+            return value.ToString() + " (" + value.GetType().Name + ")";
+        }
+
+        private static object GetMemberValue(object target, string name)
+        {
+            if (target == null)
+                return null;
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            for (Type type = target.GetType(); type != null; type = type.BaseType)
+            {
+                FieldInfo field = type.GetField(name, flags | BindingFlags.DeclaredOnly);
+                if (field != null)
+                    return field.GetValue(target);
+                PropertyInfo property = type.GetProperty(name, flags | BindingFlags.DeclaredOnly);
+                if (property != null && property.GetIndexParameters().Length == 0 && property.GetGetMethod(true) != null)
+                    return property.GetValue(target, null);
+            }
             return null;
         }
 

@@ -63,7 +63,9 @@
     <Compile Include="Core\StartupDiagnostic.cs" />
     <Compile Include="Equipment\Accessories\GreaterRadiantAmulet.cs" />
     <Compile Include="Equipment\Accessories\RadiantAmulet.cs" />
+    <Compile Include="Equipment\Armor\ArmorEnchantmentFactory.cs" />
     <Compile Include="Equipment\Armor\CloaksItems.cs" />
+    <Compile Include="Equipment\Armor\MantleOfTheWyrmHunter.cs" />
     <Compile Include="Equipment\Armor\ShieldCombatPatch.cs" />
     <Compile Include="Equipment\Armor\ShieldItems.cs" />
     <Compile Include="Equipment\Weapons\AmmunitionItems.cs" />
@@ -81,7 +83,6 @@
     <Compile Include="Equipment\Armor\PaddedArmor.cs" />
     <Compile Include="Equipment\Armor\ClericPlateArmor.cs" />
     <Compile Include="Equipment\Armor\HalfPlateArmor.cs" />
-    <Compile Include="Equipment\Armor\ArmorEnchantmentFactory.cs" />
     <Compile Include="Equipment\Armor\ArmorDailyLootPatch.cs" />
     <Compile Include="Equipment\Armor\ArmorRegistration.cs" />
     <Compile Include="Equipment\Armor\DruidArmor.cs" />
