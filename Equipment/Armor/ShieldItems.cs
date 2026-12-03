@@ -145,7 +145,9 @@ namespace SolastaExpandedEquipmentMod
                 // Dreadwyrm set shield: use the vanilla +3 shield for both its rules
                 // and its complete item presentation/model.
                 new ShieldSpec("WyrmsBaneShield", "Wyrm's Bane",
-                    "+3 AC against all attacks and +4 AC total against Dragon-family attackers.",
+                    "+3 AC against all attacks and +4 AC total against Dragon-family attackers. " +
+                    "Also allows the wearer to cast Protection from Energy three times, choosing the energy type when cast. " +
+                    "All three charges recharge at dawn.",
                     null, "Shield+3", true)
             };
 
@@ -183,6 +185,7 @@ namespace SolastaExpandedEquipmentMod
                     bool existingUnidentifiedDescriptionReady = SetUnidentifiedDescription(existing, spec);
 
                     bool resistanceReady = EnsureResistanceFeature(itemDb, existing, spec);
+                    bool spellPowerReady = EnsureWyrmsBaneSpell(itemDb, existing, spec);
                     bool isPlusTwo = spec.ItemId.EndsWith("Plus2", StringComparison.OrdinalIgnoreCase);
                     bool isPlusThree = string.Equals(spec.TemplateName, "Shield+3", StringComparison.OrdinalIgnoreCase);
                     string existingIconSource = spec.TemplateName ?? (isPlusTwo ? "Shield+2" : "Shield_Wooden");
@@ -194,7 +197,7 @@ namespace SolastaExpandedEquipmentMod
                         " | UnidentifiedDescriptionReady=" + existingUnidentifiedDescriptionReady +
                         " | TierIconUpdated=" + existingIconUpdated +
                         " | IsUserContent=" + existing.IsUserContent);
-                    return existing.IsUserContent && resistanceReady && existingGuiReady;
+                    return existing.IsUserContent && resistanceReady && spellPowerReady && existingGuiReady;
                 }
 
                 // Clone the matching vanilla tier so its native universal AC bonus
@@ -251,6 +254,13 @@ namespace SolastaExpandedEquipmentMod
                     return false;
                 }
 
+                if (!EnsureWyrmsBaneSpell(itemDb, shield, spec))
+                {
+                    Debug.LogError(LogPrefix + "Could not attach Protection from Energy to " +
+                        spec.DisplayName + ".");
+                    return false;
+                }
+
                 string iconSourceName = spec.TemplateName ?? (plusTwo ? "Shield+2" : "Shield_Wooden");
                 bool iconUpdated = ApplyShieldIcon(itemDb, shield, iconSourceName);
 
@@ -282,6 +292,128 @@ namespace SolastaExpandedEquipmentMod
                 Debug.LogError(LogPrefix + "Failed to register " + spec.DisplayName + ": " + ex);
                 return false;
             }
+        }
+
+
+        private static bool EnsureWyrmsBaneSpell(
+            Database<ItemDefinition> itemDb,
+            ItemDefinition shield,
+            ShieldSpec spec)
+        {
+            if (spec == null || !string.Equals(spec.ItemId, "WyrmsBaneShield", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (itemDb == null || shield == null)
+                return false;
+
+            try
+            {
+                Database<SpellDefinition> spellDb = DatabaseRepository.GetDatabase<SpellDefinition>();
+                SpellDefinition spell = spellDb == null ? null : spellDb.GetElement("ProtectionFromEnergy", true);
+                if (spell == null)
+                {
+                    Debug.LogError(LogPrefix + "Native ProtectionFromEnergy spell was not found.");
+                    return false;
+                }
+
+                // Use a native spell-device function as the template, but attach the
+                // resulting device to Wyrm's Bane itself. The shield's armor and model
+                // definitions remain untouched.
+                ItemDefinition deviceTemplate = itemDb.GetElement("RingOfTheLightbringers", true);
+                UsableDeviceDescription baseDevice = deviceTemplate == null
+                    ? null : deviceTemplate.UsableDeviceDescription;
+                if (baseDevice == null || baseDevice.DeviceFunctions == null || baseDevice.DeviceFunctions.Count == 0)
+                {
+                    Debug.LogError(LogPrefix + "Native usable-device template is unavailable for Wyrm's Bane.");
+                    return false;
+                }
+
+                UsableDeviceDescription device = new UsableDeviceDescription(baseDevice);
+                device.DeviceFunctions.Clear();
+                DeviceFunctionDescription function =
+                    new DeviceFunctionDescription(baseDevice.DeviceFunctions[0]);
+
+                bool configured =
+                    SetEnumMember(function, "type", "Spell") &&
+                    ArmorFactory.SetField(function, "spellDefinition", spell) &&
+                    ArmorFactory.SetField(function, "featureDefinitionPower", null) &&
+                    SetEnumMember(function, "parentUsage", "Charges") &&
+                    ArmorFactory.SetField(function, "useAmount", 1) &&
+                    SetEnumMember(function, "useAffinity", "ChargeCost") &&
+                    SetEnumMember(function, "rechargeRate", "Dawn") &&
+                    ArmorFactory.SetField(function, "durationType", spell.EffectDescription.DurationType) &&
+                    ArmorFactory.SetField(function, "canOverchargeSpell", false);
+
+                configured = configured &&
+                    SetEnumMember(device, "usage", "Charges") &&
+                    SetEnumMember(device, "chargesCapital", "Fixed") &&
+                    ArmorFactory.SetField(device, "chargesCapitalNumber", 3) &&
+                    SetEnumMember(device, "chargesCapitalDie", "D1") &&
+                    ArmorFactory.SetField(device, "chargesCapitalBonus", 0) &&
+                    SetEnumMember(device, "rechargeRate", "Dawn") &&
+                    ArmorFactory.SetField(device, "rechargeNumber", 3) &&
+                    SetEnumMember(device, "rechargeDie", "D1") &&
+                    ArmorFactory.SetField(device, "rechargeBonus", 0) &&
+                    SetEnumMember(device, "outOfChargesConsequence", "Persist");
+
+                if (!configured)
+                {
+                    Debug.LogError(LogPrefix + "Could not configure Wyrm's Bane's three-charge Protection from Energy device.");
+                    return false;
+                }
+
+                device.DeviceFunctions.Add(function);
+                bool deviceSet = ArmorFactory.SetField(shield, "usableDeviceDescription", device);
+                bool usableSet = ArmorFactory.SetField(shield, "isUsableDevice", true);
+                if (!deviceSet || !usableSet)
+                {
+                    Debug.LogError(LogPrefix + "Could not attach the spell device to Wyrm's Bane.");
+                    return false;
+                }
+
+                Debug.Log(LogPrefix + "Wyrm's Bane configured with native Protection from Energy: " +
+                    "3 charges, 1 charge per cast, all charges recharge at dawn.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError(LogPrefix + "Wyrm's Bane spell-device setup failed: " + ex);
+                return false;
+            }
+        }
+
+        private static bool SetEnumMember(object target, string memberName, string enumValue)
+        {
+            if (target == null || string.IsNullOrEmpty(memberName) || string.IsNullOrEmpty(enumValue))
+                return false;
+
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            Type type = target.GetType();
+            for (Type current = type; current != null; current = current.BaseType)
+            {
+                FieldInfo field = current.GetField(memberName, flags | BindingFlags.DeclaredOnly);
+                if (field != null && field.FieldType.IsEnum)
+                {
+                    try
+                    {
+                        field.SetValue(target, Enum.Parse(field.FieldType, enumValue, true));
+                        return true;
+                    }
+                    catch { return false; }
+                }
+
+                PropertyInfo property = current.GetProperty(memberName, flags | BindingFlags.DeclaredOnly);
+                if (property != null && property.PropertyType.IsEnum && property.GetSetMethod(true) != null)
+                {
+                    try
+                    {
+                        property.SetValue(target, Enum.Parse(property.PropertyType, enumValue, true), null);
+                        return true;
+                    }
+                    catch { return false; }
+                }
+            }
+
+            return false;
         }
 
         private static bool EnsureResistanceFeature(

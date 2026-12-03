@@ -1153,6 +1153,133 @@ namespace SolastaExpandedEquipmentMod
         private const string LogPrefix =
             "[Solasta Expanded Equipment] ";
 
+        public static bool RegisterCarl()
+        {
+            const string itemId = "WyrmsBane";
+            const string displayName = "Carl";
+
+            try
+            {
+                Database<ItemDefinition> itemDb =
+                    DatabaseRepository.GetDatabase<ItemDefinition>();
+
+                if (itemDb == null)
+                {
+                    Debug.LogError(LogPrefix + "Item database unavailable for Carl.");
+                    return false;
+                }
+
+                ItemDefinition existing = itemDb.GetElement(itemId, true);
+                if (existing != null)
+                {
+                    Debug.Log(LogPrefix + "Carl already exists; keeping the registered definition.");
+                    return true;
+                }
+
+                ItemDefinition baseSword = FindVanillaPlusThreeLongswordTemplate(itemDb);
+                if (baseSword == null || baseSword.GuiPresentation == null)
+                {
+                    Debug.LogError(
+                        LogPrefix +
+                        "Could not find the vanilla Longsword +3 template for Carl.");
+                    return false;
+                }
+
+                // Clone the actual +3 longsword so Carl inherits its native weapon
+                // statistics, model, icon, versatile property, and +3 enchantment.
+                ItemDefinition carl = UnityEngine.Object.Instantiate(baseSword);
+                if (carl == null)
+                {
+                    Debug.LogError(LogPrefix + "Could not clone the vanilla Longsword +3 for Carl.");
+                    return false;
+                }
+
+                carl.ForceName(itemId);
+                carl.SetUserContentGUID(Guid.NewGuid().ToString());
+                carl.IsUserContent = true;
+
+                GuiPresentation presentation =
+                    new GuiPresentation(baseSword.GuiPresentation);
+                presentation.Title = displayName;
+                presentation.Description =
+                    "A +3 magical longsword known simply as Carl.";
+
+                if (!SetField(carl, "guiPresentation", presentation) ||
+                    !SetField(carl, "magical", true))
+                {
+                    Debug.LogError(
+                        LogPrefix + "Could not configure Carl's presentation or magical property.");
+                    UnityEngine.Object.Destroy(carl);
+                    return false;
+                }
+
+                itemDb.Add(carl);
+
+                ItemDefinition registered = itemDb.GetElement(itemId, true);
+                if (registered == null)
+                {
+                    Debug.LogError(LogPrefix + "Carl registration verification failed.");
+                    return false;
+                }
+
+                Debug.Log(
+                    LogPrefix + "Registered Carl using vanilla template " +
+                    baseSword.Name + " | InternalId=" + itemId +
+                    " | BaseBonus=+3 attack/+3 damage.");
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError(LogPrefix + "Carl registration failed: " + ex);
+                return false;
+            }
+        }
+
+        private static ItemDefinition FindVanillaPlusThreeLongswordTemplate(
+            Database<ItemDefinition> itemDb)
+        {
+            if (itemDb == null)
+                return null;
+
+            // Try likely database identifiers first.
+            string[] candidateIds =
+            {
+                "Longsword+3",
+                "Longsword +3",
+                "Longsword + 3",
+                "LongswordPlus3"
+            };
+
+            foreach (string candidateId in candidateIds)
+            {
+                ItemDefinition candidate = itemDb.GetElement(candidateId, true);
+                if (candidate != null)
+                    return candidate;
+            }
+
+            // Database identifiers can vary by game build. Fall back to the
+            // displayed name so we can still locate the native +3 item safely.
+            foreach (ItemDefinition candidate in itemDb.GetAllElements())
+            {
+                if (candidate == null)
+                    continue;
+
+                string normalizedName = NormalizeItemId(candidate.Name);
+                string normalizedTitle = candidate.GuiPresentation == null
+                    ? string.Empty
+                    : NormalizeItemId(candidate.GuiPresentation.Title);
+
+                if (string.Equals(normalizedName, "Longsword3", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(normalizedTitle, "Longsword3", StringComparison.OrdinalIgnoreCase))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
         public static bool RegisterDarts()
         {
             try

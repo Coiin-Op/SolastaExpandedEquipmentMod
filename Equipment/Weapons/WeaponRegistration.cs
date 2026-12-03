@@ -19,6 +19,8 @@ namespace SolastaExpandedEquipmentMod
             bool aspNestRegistered = WeaponFactory.RegisterAspNestDart();
             bool longswordRegistered =
                 WeaponFactory.RegisterBeastSlayerLongsword();
+            bool carlRegistered =
+                WeaponFactory.RegisterCarl();
             bool creatureFamilyLongswordsRegistered =
                 WeaponFactory.RegisterCreatureFamilySlayerLongswords();
             bool creatureFamilyShortswordsRegistered =
@@ -103,6 +105,7 @@ namespace SolastaExpandedEquipmentMod
             return dartsRegistered &&
                 aspNestRegistered &&
                 longswordRegistered &&
+                carlRegistered &&
                 creatureFamilyLongswordsRegistered &&
                 creatureFamilyShortswordsRegistered &&
                 creatureFamilyDaggersRegistered &&

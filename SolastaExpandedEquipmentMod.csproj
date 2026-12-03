@@ -61,6 +61,7 @@
   <ItemGroup>
     <Compile Include="Core\ActiveEquipmentBonusesTooltip.cs" />
     <Compile Include="Core\StartupDiagnostic.cs" />
+    <Compile Include="Core\TrueDragonDetection.cs" />
     <Compile Include="Equipment\Accessories\GreaterRadiantAmulet.cs" />
     <Compile Include="Equipment\Accessories\RadiantAmulet.cs" />
     <Compile Include="Equipment\Armor\ArmorEnchantmentFactory.cs" />

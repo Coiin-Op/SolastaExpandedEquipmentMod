@@ -103,6 +103,10 @@ namespace SolastaExpandedEquipmentMod
             UnityModManager.ModEntry entry,
             float deltaTime)
         {
+            TrueDragonDetection.LogDragonFamilyRoster();
+
+            TrueDragonDetection.UpdateDetection();
+
             if (equipmentRegistered)
             {
                 if (!campaignItemsDistributed)
