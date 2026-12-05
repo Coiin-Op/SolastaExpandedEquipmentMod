@@ -60,8 +60,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Core\ActiveEquipmentBonusesTooltip.cs" />
+    <Compile Include="Core\HolyAvengerEvilDetection.cs" />
     <Compile Include="Core\StartupDiagnostic.cs" />
     <Compile Include="Core\TrueDragonDetection.cs" />
+    <Compile Include="Core\DragonBaneLocalization.cs" />
     <Compile Include="Equipment\Accessories\GreaterRadiantAmulet.cs" />
     <Compile Include="Equipment\Accessories\RadiantAmulet.cs" />
     <Compile Include="Equipment\Armor\ArmorEnchantmentFactory.cs" />
@@ -98,6 +100,7 @@
     <Compile Include="Equipment\Accessories\RaceChangingEquipmentPatch.cs" />
     <Compile Include="Equipment\Accessories\CircletAbilityCapPatch.cs" />
     <Compile Include="Equipment\Accessories\MigrainesCircletPenaltyPatch.cs" />
+    <Compile Include="Equipment\Weapons\HolyAvengerCombatPatch.cs" />
     <Compile Include="Equipment\Weapons\PactKeeperSlotRecoveryPatch.cs" />
     <Compile Include="Equipment\Rings\Rings.cs" />
     <Compile Include="Equipment\Weapons\AmmunitionEffectProxyPatch.cs" />
@@ -108,6 +111,7 @@
     <Compile Include="Equipment\Weapons\WandItems.cs" />
     <Compile Include="Equipment\Weapons\WeaponFactory.cs" />
     <Compile Include="Equipment\Weapons\AdvancedLongswordFactory.cs" />
+    <Compile Include="Equipment\Weapons\DefenderSwords.cs" />
     <Compile Include="Equipment\Weapons\WeaponRegistration.cs" />
     <Compile Include="ItemDatabaseExporter.cs" />
     <Compile Include="CampaignMerchantStock.cs" />

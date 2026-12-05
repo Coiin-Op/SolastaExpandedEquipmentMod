@@ -1153,10 +1153,382 @@ namespace SolastaExpandedEquipmentMod
         private const string LogPrefix =
             "[Solasta Expanded Equipment] ";
 
+        private const string CarlDragonDamageFeatureName =
+            "FeatureCarlDragonBaneDamage";
+
+        internal const string HolyAvengerRadiantDamageFeatureName =
+            "FeatureHolyAvengerPaladinRadiantDamage";
+
+        internal const string HolyAvengerPaladinAttackModifierFeatureName =
+            "HolyAvengerPaladinAttackModifier";
+
+        public static bool RegisterHolyAvengerLongsword()
+        {
+            return RegisterHolyAvengerWeapon(
+                "HolyAvengerLongsword", "Holy Avenger Longsword", "Longsword", "longsword", 3);
+        }
+
+        public static bool RegisterHolyAvengerGreatsword()
+        {
+            return RegisterHolyAvengerWeapon(
+                "HolyAvengerGreatsword", "Holy Avenger Greatsword", "Greatsword", "greatsword", 1);
+        }
+
+        public static bool RegisterHolyAvengerScimitar()
+        {
+            return RegisterHolyAvengerWeapon(
+                "HolyAvengerScimitar", "Holy Avenger Scimitar", "Scimitar", "scimitar", 2);
+        }
+
+        public static bool RegisterHolyAvengerBattleaxe()
+        {
+            return RegisterHolyAvengerWeapon(
+                "HolyAvengerBattleaxe", "Holy Avenger Battleaxe", "Battleaxe", "battleaxe", 3);
+        }
+
+        public static bool RegisterHolyAvengerWarhammer()
+        {
+            return RegisterHolyAvengerWeapon(
+                "HolyAvengerWarhammer", "Holy Avenger Warhammer", "Warhammer", "warhammer", 3);
+        }
+
+        /// <summary>
+        /// Creates a Holy Avenger from its native +3 weapon definition so it uses
+        /// the fancier in-world model. The native +3 enchantment is replaced with
+        /// SEE's own +3/+3 property and the shared Paladin rider.
+        /// </summary>
+        private static bool RegisterHolyAvengerWeapon(
+            string itemId,
+            string displayName,
+            string baseWeaponName,
+            string weaponType,
+            int visualTier)
+        {
+            try
+            {
+                Database<ItemDefinition> itemDb =
+                    DatabaseRepository.GetDatabase<ItemDefinition>();
+
+                if (itemDb == null)
+                {
+                    Debug.LogError(LogPrefix + "Item database unavailable for " + displayName + ".");
+                    return false;
+                }
+
+                // These two Paladin-only features are shared by the entire Holy
+                // Avenger family. They are granted dynamically to the individual
+                // RulesetItem/hero and are not stored on each ItemDefinition.
+                if (GetOrCreateHolyAvengerPaladinAttackModifierFeature() == null)
+                {
+                    Debug.LogError(LogPrefix + "Could not prepare the Holy Avenger Paladin +2/+2 attack/damage feature.");
+                    return false;
+                }
+
+                if (GetOrCreateHolyAvengerRadiantDamageFeature() == null)
+                {
+                    Debug.LogError(LogPrefix + "Could not prepare the Holy Avenger Paladin Radiant-damage feature.");
+                    return false;
+                }
+
+                ItemDefinition existing = itemDb.GetElement(itemId, true);
+                if (existing != null)
+                {
+                    Debug.Log(LogPrefix + displayName + " already exists.");
+                    return true;
+                }
+
+                // Keep the ordinary weapon definition available for its native
+                // weapon properties and feature-property construction.
+                ItemDefinition baseWeapon = itemDb.GetElement(baseWeaponName, true);
+                if (baseWeapon == null || baseWeapon.GuiPresentation == null)
+                {
+                    Debug.LogError(LogPrefix + "Could not find vanilla " + baseWeaponName +
+                        " template for " + displayName + ".");
+                    return false;
+                }
+
+                // Clone the requested native enchantment-tier definition only for
+                // its in-world model. SEE's own +3/+3 property is added below, so
+                // changing this visual tier never changes Holy Avenger mechanics.
+                ItemDefinition visualTemplate =
+                    FindVanillaWeaponTierTemplate(itemDb, baseWeaponName, visualTier);
+                if (visualTemplate == null || visualTemplate.GuiPresentation == null)
+                {
+                    Debug.LogError(LogPrefix + "Could not find the vanilla " + baseWeaponName +
+                        " +" + visualTier + " visual template for " + displayName + ".");
+                    return false;
+                }
+
+                ItemDefinition holyAvenger = UnityEngine.Object.Instantiate(visualTemplate);
+                if (holyAvenger == null)
+                {
+                    Debug.LogError(LogPrefix + "Could not clone the vanilla " + baseWeaponName +
+                        " +" + visualTier + " visual template for " + displayName + ".");
+                    return false;
+                }
+
+                holyAvenger.ForceName(itemId);
+                holyAvenger.SetUserContentGUID(Guid.NewGuid().ToString());
+                holyAvenger.IsUserContent = true;
+
+                GuiPresentation presentation = new GuiPresentation(baseWeapon.GuiPresentation);
+                presentation.Title = displayName;
+                presentation.Description =
+                    "A +3 magical " + weaponType + ". Its full Holy Avenger power awaits a Paladin.";
+
+                if (!SetField(holyAvenger, "guiPresentation", presentation) ||
+                    !SetField(holyAvenger, "magical", true))
+                {
+                    Debug.LogError(LogPrefix + "Could not configure " + displayName +
+                        " presentation or magical property.");
+                    UnityEngine.Object.Destroy(holyAvenger);
+                    return false;
+                }
+
+                // Give this item its own +3 attack/damage feature. The separate
+                // Paladin +2/+2 property is attached later to the actual wielded item.
+                FeatureDefinitionAttackModifier modifier =
+                    CreateAttackModifier(itemId, displayName, 3, baseWeapon.GuiPresentation);
+                if (modifier == null)
+                {
+                    UnityEngine.Object.Destroy(holyAvenger);
+                    return false;
+                }
+
+                // Do not retain the native +3 template's enchantment feature.
+                // Give this item a fresh list containing only the Holy Avenger's
+                // own +3 attack/damage property.
+                List<ItemPropertyDescription> properties =
+                    new List<ItemPropertyDescription>();
+                if (!SetField(holyAvenger, "staticProperties", properties))
+                {
+                    Debug.LogError(LogPrefix + "Could not initialize properties for " + displayName + ".");
+                    UnityEngine.Object.Destroy(modifier);
+                    UnityEngine.Object.Destroy(holyAvenger);
+                    return false;
+                }
+
+                ItemPropertyDescription property =
+                    CreateFeatureProperty(itemDb, baseWeapon, modifier);
+                if (property == null)
+                {
+                    Debug.LogError(LogPrefix + "Could not create the +3 attack/damage property for " + displayName + ".");
+                    UnityEngine.Object.Destroy(modifier);
+                    UnityEngine.Object.Destroy(holyAvenger);
+                    return false;
+                }
+
+                properties.Add(property);
+                itemDb.Add(holyAvenger);
+
+                ItemDefinition registered = itemDb.GetElement(itemId, true);
+                if (registered == null)
+                {
+                    Debug.LogError(LogPrefix + displayName + " registration verification failed.");
+                    return false;
+                }
+
+                Debug.Log(LogPrefix + "Registered independent " + displayName +
+                    " using visual template " + visualTemplate.Name +
+                    " (visual tier +" + visualTier + ")" +
+                    " | native enchantment replaced | SEE-owned bonus=+3 attack/+3 damage.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError(LogPrefix + displayName + " registration failed: " + ex);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Returns the standalone +2/+2 modifier used by the Holy Avenger while
+        /// wielded by a Paladin. This feature is intentionally not attached to the
+        /// ItemDefinition; the runtime equipment watcher adds it to the individual
+        /// RulesetItem with AddDynamicProperty(..., ItemPropertyUsage.AtWill, 0, 0).
+        /// </summary>
+        internal static FeatureDefinitionAttackModifier GetOrCreateHolyAvengerPaladinAttackModifierFeature()
+        {
+            Database<FeatureDefinitionAttackModifier> featureDb =
+                DatabaseRepository.GetDatabase<FeatureDefinitionAttackModifier>();
+
+            if (featureDb == null)
+            {
+                Debug.LogError(LogPrefix + "Attack-modifier feature database is unavailable for Holy Avenger.");
+                return null;
+            }
+
+            FeatureDefinitionAttackModifier existing =
+                featureDb.GetElement(HolyAvengerPaladinAttackModifierFeatureName, true);
+            if (existing != null)
+                return existing;
+
+            Database<ItemDefinition> itemDb =
+                DatabaseRepository.GetDatabase<ItemDefinition>();
+            ItemDefinition baseSword = itemDb != null
+                ? itemDb.GetElement("Longsword", true)
+                : null;
+
+            if (baseSword == null || baseSword.GuiPresentation == null)
+            {
+                Debug.LogError(LogPrefix + "Vanilla Longsword presentation is unavailable for the Holy Avenger Paladin bonus.");
+                return null;
+            }
+
+            // CreateAttackModifier appends "AttackModifier" to the supplied ID,
+            // yielding the exact registered feature name above.
+            FeatureDefinitionAttackModifier feature =
+                CreateAttackModifier(
+                    "HolyAvengerPaladin",
+                    "Holy Avenger (Paladin)",
+                    2,
+                    baseSword.GuiPresentation);
+
+            if (feature == null)
+                return null;
+
+            FeatureDefinitionAttackModifier registered =
+                featureDb.GetElement(HolyAvengerPaladinAttackModifierFeatureName, true);
+
+            if (registered == null)
+            {
+                Debug.LogError(LogPrefix + "Holy Avenger Paladin +2/+2 modifier failed database registration verification.");
+                return null;
+            }
+
+            Debug.Log(LogPrefix + "Registered Holy Avenger Paladin attack modifier | +2 attack/+2 damage | dynamic item property.");
+            return registered;
+        }
+
+        /// <summary>
+        /// Returns the Holy Avenger's native additional-damage feature, creating it
+        /// in the game database when necessary. The feature is not placed on the
+        /// weapon itself; the runtime Holy Avenger system grants it only while a
+        /// Paladin (level 1+) is actively wielding this weapon.
+        /// </summary>
+        internal static FeatureDefinitionAdditionalDamage GetOrCreateHolyAvengerRadiantDamageFeature()
+        {
+            Database<FeatureDefinitionAdditionalDamage> featureDb =
+                DatabaseRepository.GetDatabase<FeatureDefinitionAdditionalDamage>();
+
+            if (featureDb == null)
+            {
+                Debug.LogError(LogPrefix + "Additional-damage feature database is unavailable for Holy Avenger.");
+                return null;
+            }
+
+            FeatureDefinitionAdditionalDamage existing =
+                featureDb.GetElement(HolyAvengerRadiantDamageFeatureName, true);
+            if (existing != null)
+                return existing;
+
+            FeatureDefinitionAdditionalDamage template = null;
+            foreach (FeatureDefinitionAdditionalDamage candidate in featureDb.GetAllElements())
+            {
+                if (candidate == null)
+                    continue;
+
+                if (template == null)
+                    template = candidate;
+
+                if (candidate.GuiPresentation != null &&
+                    !string.IsNullOrEmpty(candidate.GuiPresentation.Description))
+                {
+                    template = candidate;
+                    break;
+                }
+            }
+
+            if (template == null)
+            {
+                Debug.LogError(LogPrefix + "No native additional-damage feature is available as a Holy Avenger template.");
+                return null;
+            }
+
+            FeatureDefinitionAdditionalDamage feature =
+                UnityEngine.Object.Instantiate(template);
+            if (feature == null)
+                return null;
+
+            feature.ForceName(HolyAvengerRadiantDamageFeatureName);
+            feature.SetUserContentGUID(Guid.NewGuid().ToString());
+            feature.IsUserContent = true;
+
+            bool configured =
+                SetMember(feature, "notificationTag", "HolyAvengerRadiantDamage") &&
+                SetEnumMember(feature, "limitedUsage", "None") &&
+                SetMember(feature, "firstTargetOnly", false) &&
+                SetEnumMember(feature, "targetSide", "Enemy") &&
+                SetMember(feature, "otherSimilarAdditionalDamages", new List<FeatureDefinitionAdditionalDamage>()) &&
+                SetEnumMember(feature, "triggerCondition", "TargetHasCreatureTag") &&
+                SetEnumMember(feature, "requiredProperty", "MeleeWeapon") &&
+                SetMember(feature, "attackModeOnly", true) &&
+                SetMember(feature, "attackOnly", false) &&
+                SetMember(feature, "requiredTargetCondition", null) &&
+                SetEnumMember(feature, "requiredTargetSenseType", "None") &&
+                SetMember(feature, "requiredTargetCreatureTag", "SEEEvil") &&
+                SetMember(feature, "requiredCharacterFamily", null) &&
+                SetMember(feature, "requiredSpecificSpell", null) &&
+                SetEnumMember(feature, "requiredAncestryType", "Sorcerer") &&
+                SetEnumMember(feature, "damageValueDetermination", "Die") &&
+                SetEnumMember(feature, "damageDieType", "D6") &&
+                SetMember(feature, "damageDiceNumber", 2) &&
+                SetEnumMember(feature, "additionalDamageType", "Specific") &&
+                SetMember(feature, "specificDamageType", "DamageRadiant") &&
+                SetEnumMember(feature, "damageAdvancement", "None") &&
+                SetMember(feature, "diceByRankTable", new List<DiceByRank>()) &&
+                SetMember(feature, "familiesWithAdditionalDice", new List<string>()) &&
+                SetMember(feature, "familiesDiceNumber", 1) &&
+                SetMember(feature, "ignoreCriticalDoubleDice", false) &&
+                SetMember(feature, "hasSavingThrow", false) &&
+                SetEnumMember(feature, "damageSaveAffinity", "None") &&
+                SetMember(feature, "conditionOperations", new List<ConditionOperationDescription>()) &&
+                SetMember(feature, "addLightSource", false) &&
+                SetMember(feature, "particlesBasedOnAncestryDamageType", false);
+
+            if (!configured)
+            {
+                Debug.LogError(LogPrefix + "Could not configure every field for Holy Avenger's 2d6 Radiant feature.");
+                UnityEngine.Object.Destroy(feature);
+                return null;
+            }
+
+            // Keep this runtime-granted feature out of the ordinary feature list.
+            // Its player-facing description belongs to the Holy Avenger item.
+            GuiPresentation sourcePresentation = feature.GuiPresentation;
+            GuiPresentation hiddenPresentation = sourcePresentation != null
+                ? new GuiPresentation(sourcePresentation)
+                : new GuiPresentation();
+            hiddenPresentation.Title = "Feature/&NoContentTitle";
+            hiddenPresentation.Description = "Feature/&NoContentTitle";
+
+            if (!SetMember(hiddenPresentation, "hidden", true) ||
+                !SetField(feature, "guiPresentation", hiddenPresentation))
+            {
+                Debug.LogError(LogPrefix + "Could not hide Holy Avenger's internal Radiant-damage feature.");
+                UnityEngine.Object.Destroy(feature);
+                return null;
+            }
+
+            featureDb.Add(feature);
+            FeatureDefinitionAdditionalDamage registered =
+                featureDb.GetElement(HolyAvengerRadiantDamageFeatureName, true);
+
+            if (registered == null)
+            {
+                Debug.LogError(LogPrefix + "Holy Avenger's 2d6 Radiant feature failed database registration verification.");
+                return null;
+            }
+
+            Debug.Log(LogPrefix + "Registered Holy Avenger Paladin rider | 2d6 Radiant | melee weapon only | target tag=SEEEvil.");
+            return registered;
+        }
+
         public static bool RegisterCarl()
         {
             const string itemId = "WyrmsBane";
             const string displayName = "Carl";
+            const string carlLore = "Carl claims to be the last blade forged by the Order of the Wyrmwatch. Ancient, proud, and theatrically dramatic, he loathes true dragons and insists every worthy strike deserves an audience—and the final word. When he lands a dragon-slaying blow, he cries, “I keeeEEEELLL you!”";
 
             try
             {
@@ -1169,10 +1541,31 @@ namespace SolastaExpandedEquipmentMod
                     return false;
                 }
 
+                FeatureDefinitionAdditionalDamage dragonDamage =
+                    GetOrCreateCarlDragonDamageFeature();
+
+                if (dragonDamage == null)
+                {
+                    Debug.LogError(LogPrefix + "Could not create Carl's hidden Dragon damage feature.");
+                    return false;
+                }
+
                 ItemDefinition existing = itemDb.GetElement(itemId, true);
                 if (existing != null)
                 {
-                    Debug.Log(LogPrefix + "Carl already exists; keeping the registered definition.");
+                    GuiPresentation existingPresentation = existing.GuiPresentation == null
+                        ? new GuiPresentation()
+                        : new GuiPresentation(existing.GuiPresentation);
+                    existingPresentation.Title = displayName;
+                    existingPresentation.Description = carlLore;
+                    SetField(existing, "guiPresentation", existingPresentation);
+                    if (!AttachCarlDragonDamageProperty(itemDb, existing, dragonDamage))
+                    {
+                        Debug.LogError(LogPrefix + "Carl exists, but its hidden Dragon damage property could not be attached.");
+                        return false;
+                    }
+
+                    Debug.Log(LogPrefix + "Carl already exists; verified its +3 bonus and hidden 1d10 Dragon damage property.");
                     return true;
                 }
 
@@ -1198,17 +1591,24 @@ namespace SolastaExpandedEquipmentMod
                 carl.SetUserContentGUID(Guid.NewGuid().ToString());
                 carl.IsUserContent = true;
 
-                GuiPresentation presentation =
-                    new GuiPresentation(baseSword.GuiPresentation);
+                GuiPresentation presentation = new GuiPresentation(baseSword.GuiPresentation);
                 presentation.Title = displayName;
-                presentation.Description =
-                    "A +3 magical longsword known simply as Carl.";
+                presentation.Description = carlLore;
 
                 if (!SetField(carl, "guiPresentation", presentation) ||
                     !SetField(carl, "magical", true))
                 {
                     Debug.LogError(
                         LogPrefix + "Could not configure Carl's presentation or magical property.");
+                    UnityEngine.Object.Destroy(carl);
+                    return false;
+                }
+
+                // This property is active in combat but deliberately hidden from
+                // the item tooltip; Carl's lore is carried by the sword description.
+                if (!AttachCarlDragonDamageProperty(itemDb, carl, dragonDamage))
+                {
+                    Debug.LogError(LogPrefix + "Could not attach Carl's hidden 1d10 Dragon damage property.");
                     UnityEngine.Object.Destroy(carl);
                     return false;
                 }
@@ -1225,7 +1625,7 @@ namespace SolastaExpandedEquipmentMod
                 Debug.Log(
                     LogPrefix + "Registered Carl using vanilla template " +
                     baseSword.Name + " | InternalId=" + itemId +
-                    " | BaseBonus=+3 attack/+3 damage.");
+                    " | BaseBonus=+3 attack/+3 damage | HiddenDragonDamage=1d10 same as base weapon damage.");
 
                 return true;
             }
@@ -1236,20 +1636,227 @@ namespace SolastaExpandedEquipmentMod
             }
         }
 
+        private static FeatureDefinitionAdditionalDamage GetOrCreateCarlDragonDamageFeature()
+        {
+            DragonBaneLocalization.Register();
+            Database<FeatureDefinitionAdditionalDamage> featureDb =
+                DatabaseRepository.GetDatabase<FeatureDefinitionAdditionalDamage>();
+            Database<CharacterFamilyDefinition> familyDb =
+                DatabaseRepository.GetDatabase<CharacterFamilyDefinition>();
+
+            if (featureDb == null || familyDb == null)
+            {
+                Debug.LogError(LogPrefix + "Additional-damage or character-family database is unavailable for Carl.");
+                return null;
+            }
+
+            FeatureDefinitionAdditionalDamage existing =
+                featureDb.GetElement(CarlDragonDamageFeatureName, true);
+            if (existing != null)
+                return existing;
+
+            CharacterFamilyDefinition dragonFamily =
+                familyDb.GetElement("Dragon", true);
+            if (dragonFamily == null)
+            {
+                Debug.LogError(LogPrefix + "Could not find the Dragon character family for Carl.");
+                return null;
+            }
+
+            FeatureDefinitionAdditionalDamage template = null;
+            foreach (FeatureDefinitionAdditionalDamage candidate in featureDb.GetAllElements())
+            {
+                if (candidate == null)
+                    continue;
+
+                if (template == null)
+                    template = candidate;
+
+                if (candidate.GuiPresentation != null &&
+                    !string.IsNullOrEmpty(candidate.GuiPresentation.Description))
+                {
+                    template = candidate;
+                    break;
+                }
+            }
+
+            if (template == null)
+            {
+                Debug.LogError(LogPrefix + "No base-game additional-damage feature is available as a template for Carl.");
+                return null;
+            }
+
+            FeatureDefinitionAdditionalDamage feature =
+                UnityEngine.Object.Instantiate(template);
+            if (feature == null)
+                return null;
+
+            feature.ForceName(CarlDragonDamageFeatureName);
+            feature.SetUserContentGUID(Guid.NewGuid().ToString());
+            feature.IsUserContent = true;
+
+            bool configured =
+                SetMember(feature, "notificationTag", "CarlDragonBaneDamage") &&
+                SetEnumMember(feature, "limitedUsage", "None") &&
+                SetMember(feature, "firstTargetOnly", false) &&
+                SetEnumMember(feature, "targetSide", "Enemy") &&
+                SetMember(feature, "otherSimilarAdditionalDamages", new List<FeatureDefinitionAdditionalDamage>()) &&
+                SetEnumMember(feature, "triggerCondition", "AlwaysActive") &&
+                SetEnumMember(feature, "requiredProperty", "MeleeWeapon") &&
+                SetMember(feature, "attackModeOnly", true) &&
+                SetMember(feature, "attackOnly", false) &&
+                SetMember(feature, "requiredTargetCondition", null) &&
+                SetEnumMember(feature, "requiredTargetSenseType", "None") &&
+                SetMember(feature, "requiredTargetCreatureTag", string.Empty) &&
+                SetMember(feature, "requiredCharacterFamily", dragonFamily) &&
+                SetMember(feature, "requiredSpecificSpell", null) &&
+                SetEnumMember(feature, "requiredAncestryType", "Sorcerer") &&
+                SetEnumMember(feature, "damageValueDetermination", "Die") &&
+                SetEnumMember(feature, "damageDieType", "D10") &&
+                SetMember(feature, "damageDiceNumber", 1) &&
+                SetEnumMember(feature, "additionalDamageType", "SameAsBaseDamage") &&
+                SetMember(feature, "specificDamageType", "DamageSlashing") &&
+                SetEnumMember(feature, "damageAdvancement", "None") &&
+                SetMember(feature, "diceByRankTable", new List<DiceByRank>()) &&
+                SetMember(feature, "familiesWithAdditionalDice", new List<string>()) &&
+                SetMember(feature, "familiesDiceNumber", 1) &&
+                SetMember(feature, "ignoreCriticalDoubleDice", false) &&
+                SetMember(feature, "hasSavingThrow", false) &&
+                SetEnumMember(feature, "damageSaveAffinity", "None") &&
+                SetMember(feature, "conditionOperations", new List<ConditionOperationDescription>()) &&
+                SetMember(feature, "addLightSource", false) &&
+                SetMember(feature, "particlesBasedOnAncestryDamageType", false);
+
+            if (!configured)
+            {
+                Debug.LogError(LogPrefix + "Could not configure all fields for Carl's hidden Dragon damage feature.");
+                UnityEngine.Object.Destroy(feature);
+                return null;
+            }
+
+            // Keep the feature itself hidden as a second safeguard. The item
+            // property below is also marked ActiveAndHidden.
+            GuiPresentation sourcePresentation = feature.GuiPresentation;
+            GuiPresentation featurePresentation = sourcePresentation != null
+                ? new GuiPresentation(sourcePresentation)
+                : new GuiPresentation();
+            featurePresentation.Title = "Feature/&NoContentTitle";
+            featurePresentation.Description = "Feature/&NoContentTitle";
+
+            if (!SetMember(featurePresentation, "hidden", true) ||
+                !SetField(feature, "guiPresentation", featurePresentation))
+            {
+                Debug.LogError(LogPrefix + "Could not hide Carl's Dragon damage feature presentation.");
+                UnityEngine.Object.Destroy(feature);
+                return null;
+            }
+
+            featureDb.Add(feature);
+            FeatureDefinitionAdditionalDamage registered =
+                featureDb.GetElement(CarlDragonDamageFeatureName, true);
+
+            if (registered == null)
+            {
+                Debug.LogError(LogPrefix + "Carl's hidden Dragon damage feature failed registration verification.");
+                return null;
+            }
+
+            Debug.Log(LogPrefix + "Registered Carl's hidden conditional 1d10 damage against the Dragon family.");
+            return registered;
+        }
+
+        private static bool AttachCarlDragonDamageProperty(
+            Database<ItemDefinition> itemDb,
+            ItemDefinition item,
+            FeatureDefinitionAdditionalDamage feature)
+        {
+            if (itemDb == null || item == null || feature == null)
+                return false;
+
+            List<ItemPropertyDescription> properties = item.StaticProperties;
+            if (properties == null)
+            {
+                properties = new List<ItemPropertyDescription>();
+                if (!SetField(item, "staticProperties", properties))
+                    return false;
+            }
+
+            foreach (ItemPropertyDescription existingProperty in properties)
+            {
+                if (existingProperty == null)
+                    continue;
+
+                FeatureDefinition existingFeature =
+                    ReadMemberObject(existingProperty, "FeatureDefinition") as FeatureDefinition;
+                if (existingFeature != null &&
+                    string.Equals(existingFeature.Name, feature.Name, StringComparison.Ordinal))
+                {
+                    return SetField(
+                        existingProperty,
+                        "knowledgeAffinity",
+                        EquipmentDefinitions.KnowledgeAffinity.ActiveAndHidden);
+                }
+            }
+
+            ItemPropertyDescription property =
+                CreateFeatureProperty(itemDb, item, feature);
+            if (property == null)
+                return false;
+
+            if (!SetField(
+                property,
+                "knowledgeAffinity",
+                EquipmentDefinitions.KnowledgeAffinity.ActiveAndHidden))
+            {
+                Debug.LogError(LogPrefix + "Could not hide Carl's Dragon damage item property.");
+                return false;
+            }
+
+            properties.Add(property);
+            return true;
+        }
+
         private static ItemDefinition FindVanillaPlusThreeLongswordTemplate(
             Database<ItemDefinition> itemDb)
         {
-            if (itemDb == null)
+            return FindVanillaPlusThreeWeaponTemplate(itemDb, "Longsword");
+        }
+
+        private static ItemDefinition FindVanillaPlusThreeWeaponTemplate(
+            Database<ItemDefinition> itemDb,
+            string weaponName)
+        {
+            return FindVanillaWeaponTierTemplate(itemDb, weaponName, 3);
+        }
+
+        private static ItemDefinition FindVanillaWeaponTierTemplate(
+            Database<ItemDefinition> itemDb,
+            string weaponName,
+            int tier)
+        {
+            if (itemDb == null || string.IsNullOrEmpty(weaponName) ||
+                tier < 1 || tier > 3)
                 return null;
 
-            // Try likely database identifiers first.
-            string[] candidateIds =
-            {
-                "Longsword+3",
-                "Longsword +3",
-                "Longsword + 3",
-                "LongswordPlus3"
-            };
+            // Try common internal identifiers first. Solasta's exact item IDs can
+            // vary by game build, so the normalized-name scan below is retained.
+            string tierText = tier.ToString();
+            string[] candidateIds = tier == 3
+                ? new[]
+                {
+                    weaponName + "+" + tierText,
+                    weaponName + " +" + tierText,
+                    weaponName + " + " + tierText,
+                    weaponName + "Plus" + tierText,
+                    weaponName + "OfPerfection"
+                }
+                : new[]
+                {
+                    weaponName + "+" + tierText,
+                    weaponName + " +" + tierText,
+                    weaponName + " + " + tierText,
+                    weaponName + "Plus" + tierText
+                };
 
             foreach (string candidateId in candidateIds)
             {
@@ -1258,8 +1865,10 @@ namespace SolastaExpandedEquipmentMod
                     return candidate;
             }
 
-            // Database identifiers can vary by game build. Fall back to the
-            // displayed name so we can still locate the native +3 item safely.
+            string tierName = NormalizeItemId(weaponName + tierText);
+            string perfectionName = NormalizeItemId(weaponName + "OfPerfection");
+            ItemDefinition perfectionFallback = null;
+
             foreach (ItemDefinition candidate in itemDb.GetAllElements())
             {
                 if (candidate == null)
@@ -1270,14 +1879,23 @@ namespace SolastaExpandedEquipmentMod
                     ? string.Empty
                     : NormalizeItemId(candidate.GuiPresentation.Title);
 
-                if (string.Equals(normalizedName, "Longsword3", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(normalizedTitle, "Longsword3", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(normalizedName, tierName, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(normalizedTitle, tierName, StringComparison.OrdinalIgnoreCase))
                 {
                     return candidate;
                 }
+
+                if (perfectionFallback == null &&
+                    (string.Equals(normalizedName, perfectionName, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(normalizedTitle, perfectionName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    perfectionFallback = candidate;
+                }
             }
 
-            return null;
+            // Of Perfection is a +3 visual fallback only. Never use it when
+            // specifically requesting a +2 model.
+            return tier == 3 ? perfectionFallback : null;
         }
 
         public static bool RegisterDarts()

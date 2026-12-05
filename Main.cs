@@ -35,8 +35,16 @@ namespace SolastaExpandedEquipmentMod
                 () => CombatDiagnostic.Initialize());
 
             StartupDiagnostic.RunStep(
+                "DefenderCombatPatch.Initialize",
+                () => DefenderCombatPatch.Initialize());
+
+            StartupDiagnostic.RunStep(
                 "BeastSlayerCombatPatch.Initialize",
                 () => BeastSlayerCombatPatch.Initialize());
+
+            StartupDiagnostic.RunStep(
+                "HolyAvengerCombatPatch.Initialize",
+                () => HolyAvengerCombatPatch.Initialize());
 
             StartupDiagnostic.RunStep(
                 "QuicknessDaggerAttackPatch.Initialize",
@@ -103,9 +111,12 @@ namespace SolastaExpandedEquipmentMod
             UnityModManager.ModEntry entry,
             float deltaTime)
         {
+            DefenderSwords.UpdatePowerButtons();
             TrueDragonDetection.LogDragonFamilyRoster();
-
             TrueDragonDetection.UpdateDetection();
+
+            HolyAvengerEvilDetection.LogEvilCreatureRoster();
+            HolyAvengerEvilDetection.UpdateDetection();
 
             if (equipmentRegistered)
             {

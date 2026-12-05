@@ -25,6 +25,12 @@ namespace SolastaExpandedEquipmentMod
         private const int DimLightAdditionalCells = 12;
         private const float UpdateIntervalSeconds = 0.5f;
 
+        // Warm auburn-red emission requested for Carl's blade.
+        // The elevated red channel keeps the glow vivid while the lower green
+        // and blue channels give it a rich copper/auburn tone.
+        private static readonly Color CarlBladeEmissionColor =
+            new Color(2.0f, 0.55f, 0.30f, 1.0f);
+
         private static float nextUpdateTime;
         private sealed class ActiveBladeLight
         {
@@ -35,6 +41,7 @@ namespace SolastaExpandedEquipmentMod
             public bool GraphicsRefreshPending;
             public bool AttachmentDiagnosticLogged;
             public int AttachmentDiagnosticAttempts;
+            public bool WeaponEmissionApplied;
         }
 
         private static LightSourceForm dragonLightForm;
@@ -216,13 +223,26 @@ namespace SolastaExpandedEquipmentMod
                                 activeLight.GraphicsRefreshPending =
                                     !RefreshWeaponGraphics(activeLight.Character);
                             }
-                            else if (!activeLight.AttachmentDiagnosticLogged)
+                            else
                             {
-                                activeLight.AttachmentDiagnosticAttempts++;
-                                if (activeLight.AttachmentDiagnosticAttempts >= 5)
+                                // Apply emission only after the equipped weapon model
+                                // and its material instances are available. This is
+                                // retried at the normal 0.5-second detection interval
+                                // until Carl's weapon material is found.
+                                if (!activeLight.WeaponEmissionApplied)
                                 {
-                                    activeLight.AttachmentDiagnosticLogged =
-                                        LogWeaponAttachment(activeLight);
+                                    activeLight.WeaponEmissionApplied =
+                                        SetCarlWeaponEmission(activeLight, true);
+                                }
+
+                                if (!activeLight.AttachmentDiagnosticLogged)
+                                {
+                                    activeLight.AttachmentDiagnosticAttempts++;
+                                    if (activeLight.AttachmentDiagnosticAttempts >= 5)
+                                    {
+                                        activeLight.AttachmentDiagnosticLogged =
+                                            LogWeaponAttachment(activeLight);
+                                    }
                                 }
                             }
                         }
@@ -421,6 +441,14 @@ namespace SolastaExpandedEquipmentMod
             if (!LitWeapons.TryGetValue(heroGuid, out activeLight))
                 return;
 
+            // Turn off the weapon's own emissive material before removing its
+            // temporary dragon light source.
+            if (activeLight.WeaponEmissionApplied)
+            {
+                SetCarlWeaponEmission(activeLight, false);
+                activeLight.WeaponEmissionApplied = false;
+            }
+
             LitWeapons.Remove(heroGuid);
 
             if (activeLight.Item != null &&
@@ -501,6 +529,83 @@ namespace SolastaExpandedEquipmentMod
             }
 
             return dragonLightForm;
+        }
+
+        /// <summary>
+        /// Toggles emission on Carl's actual equipped weapon material instances.
+        /// Solasta keeps these separately from the character's armor materials.
+        /// </summary>
+        private static bool SetCarlWeaponEmission(ActiveBladeLight activeLight, bool enabled)
+        {
+            if (activeLight == null || activeLight.Character == null || activeLight.Item == null)
+                return false;
+
+            IWorldLocationEntityFactoryService worldFactory =
+                ServiceRepository.GetService<IWorldLocationEntityFactoryService>();
+
+            if (worldFactory == null)
+                return false;
+
+            WorldLocationCharacter worldCharacter;
+            if (!worldFactory.TryFindWorldCharacter(activeLight.Character, out worldCharacter) ||
+                worldCharacter == null || worldCharacter.GraphicsCharacter == null)
+                return false;
+
+            GraphicsCharacter graphicsCharacter = worldCharacter.GraphicsCharacter;
+            string weaponSlot = null;
+
+            foreach (KeyValuePair<string, RulesetItem> entry in graphicsCharacter.WieldedRulesetItems)
+            {
+                if (ReferenceEquals(entry.Value, activeLight.Item))
+                {
+                    weaponSlot = entry.Key;
+                    break;
+                }
+            }
+
+            if (string.IsNullOrEmpty(weaponSlot))
+                return false;
+
+            Material[] materials;
+            if (!graphicsCharacter.WieldedItemMaterials.TryGetValue(weaponSlot, out materials) ||
+                materials == null || materials.Length == 0)
+                return false;
+
+            int changedMaterials = 0;
+            List<string> materialNames = new List<string>();
+
+            foreach (Material material in materials)
+            {
+                // Carl's ghost overlay has no emission property, so it is skipped.
+                if (material == null || !material.HasProperty("_EmissionColor"))
+                    continue;
+
+                if (enabled)
+                {
+                    material.EnableKeyword("_EMISSION_ON");
+                    material.SetColor("_EmissionColor", CarlBladeEmissionColor);
+                }
+                else
+                {
+                    material.DisableKeyword("_EMISSION_ON");
+                    material.SetColor("_EmissionColor", Color.black);
+                }
+
+                changedMaterials++;
+                materialNames.Add(material.name);
+            }
+
+            if (changedMaterials == 0)
+                return false;
+
+            Debug.Log(LogPrefix + activeLight.Hero.Name +
+                " | Carl weapon emission " + (enabled ? "ENABLED" : "DISABLED") +
+                " | slot=" + weaponSlot +
+                " | materialCount=" + changedMaterials +
+                " | materials=" + string.Join(", ", materialNames.ToArray()) +
+                (enabled ? " | color=" + CarlBladeEmissionColor : string.Empty));
+
+            return true;
         }
 
         private static bool RefreshWeaponGraphics(GameLocationCharacter character)
@@ -623,15 +728,112 @@ namespace SolastaExpandedEquipmentMod
                   ", UnityLight=" +
                   (lightObject.GetComponentInChildren<Light>() != null);
 
+            string trackedMaterialDetails = DescribeTrackedWeaponMaterials(
+                graphicsCharacter, weaponSlot);
+            string rendererMaterialDetails = DescribeWeaponRendererMaterials(weaponObject);
+
             Debug.Log(LogPrefix +
                 "Attachment diagnostic | item=" + activeLight.Item.SystemName +
                 ", slot=" + weaponSlot +
                 ", weaponObject=" + (weaponObject == null ? "<null>" : weaponObject.name) +
                 ", weaponWorldPosition=" + weaponPosition +
                 ", EffectDummy=" + dummyDetails +
-                ", lightVisual=" + lightDetails);
+                ", lightVisual=" + lightDetails +
+                ", WieldedItemMaterials=" + trackedMaterialDetails +
+                ", MeshRendererMaterials=" + rendererMaterialDetails);
 
             return true;
+        }
+
+        private static string DescribeTrackedWeaponMaterials(
+            GraphicsCharacter graphicsCharacter, string weaponSlot)
+        {
+            if (graphicsCharacter == null || string.IsNullOrEmpty(weaponSlot))
+                return "<unavailable>";
+
+            Material[] materials;
+            if (!graphicsCharacter.WieldedItemMaterials.TryGetValue(weaponSlot, out materials) ||
+                materials == null)
+                return "<no tracked material array>";
+
+            List<string> details = new List<string>();
+            for (int i = 0; i < materials.Length; i++)
+            {
+                Material material = materials[i];
+                if (material == null)
+                {
+                    details.Add("[" + i + "]=<null>");
+                    continue;
+                }
+
+                bool hasEmissionColor = material.HasProperty("_EmissionColor");
+                string emissionColor = hasEmissionColor
+                    ? material.GetColor("_EmissionColor").ToString()
+                    : "<property missing>";
+                bool hasEmissionMap = material.HasProperty("_EmissionMap");
+                Texture emissionMap = hasEmissionMap ? material.GetTexture("_EmissionMap") : null;
+
+                details.Add("[" + i + "]=" + material.name +
+                    " | shader=" + (material.shader == null ? "<null>" : material.shader.name) +
+                    " | hasEmissionColor=" + hasEmissionColor +
+                    " | emissionMap=" + (emissionMap == null ? "<none>" : emissionMap.name) +
+                    " | _EMISSION_ON=" + material.IsKeywordEnabled("_EMISSION_ON") +
+                    " | _EMISSION=" + material.IsKeywordEnabled("_EMISSION") +
+                    " | emissionColor=" + emissionColor);
+            }
+
+            return details.Count == 0 ? "<empty>" : string.Join(" || ", details.ToArray());
+        }
+
+        private static string DescribeWeaponRendererMaterials(GameObject weaponObject)
+        {
+            if (weaponObject == null)
+                return "<weapon model unavailable>";
+
+            MeshRenderer[] renderers = weaponObject.GetComponentsInChildren<MeshRenderer>(true);
+            if (renderers == null || renderers.Length == 0)
+                return "<no MeshRenderer components>";
+
+            List<string> details = new List<string>();
+            foreach (MeshRenderer renderer in renderers)
+            {
+                if (renderer == null)
+                    continue;
+
+                Material[] materials = renderer.sharedMaterials;
+                if (materials == null || materials.Length == 0)
+                {
+                    details.Add(renderer.name + "=<no materials>");
+                    continue;
+                }
+
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    Material material = materials[i];
+                    if (material == null)
+                    {
+                        details.Add(renderer.name + "[" + i + "]=<null>");
+                        continue;
+                    }
+
+                    bool hasEmissionColor = material.HasProperty("_EmissionColor");
+                    string emissionColor = hasEmissionColor
+                        ? material.GetColor("_EmissionColor").ToString()
+                        : "<property missing>";
+                    bool hasEmissionMap = material.HasProperty("_EmissionMap");
+                    Texture emissionMap = hasEmissionMap ? material.GetTexture("_EmissionMap") : null;
+
+                    details.Add(renderer.name + "[" + i + "]=" + material.name +
+                        " | shader=" + (material.shader == null ? "<null>" : material.shader.name) +
+                        " | hasEmissionColor=" + hasEmissionColor +
+                        " | emissionMap=" + (emissionMap == null ? "<none>" : emissionMap.name) +
+                        " | _EMISSION_ON=" + material.IsKeywordEnabled("_EMISSION_ON") +
+                        " | emissionColor=" + emissionColor);
+                }
+            }
+
+            return details.Count == 0 ? "<no non-null renderer materials>" :
+                string.Join(" || ", details.ToArray());
         }
 
         private static Transform FindChildRecursive(Transform parent, string childName)

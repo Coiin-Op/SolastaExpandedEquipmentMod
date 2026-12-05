@@ -109,6 +109,9 @@ namespace SolastaExpandedEquipmentMod
                 int additionalShieldBonus = GetEquippedCreatureShieldBonus(
                     defender, __instance, attackerFamily, attackMode, out matchedShieldName);
 
+                // Holy Avenger's Paladin +2/+2 is now supplied by the native
+                // RulesetItem dynamic property. Good-alignment tagging and physical
+                // Damage Reduction bypass remain in HolyAvengerCombatPatch.
                 if (!matchedSlayerRule && additionalShieldBonus <= 0) return;
 
                 object attackBefore = ReadNumericMember(actionModifier,

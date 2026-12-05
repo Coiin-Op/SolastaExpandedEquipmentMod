@@ -418,9 +418,60 @@ namespace SolastaExpandedEquipmentMod
             SetMember(item, "requiresAttunement", true);
             SetEnumMember(item, "itemRarity", "VeryRare");
             List<ItemPropertyDescription> properties = new List<ItemPropertyDescription>();
+            int propertyIndex = 0;
+
             foreach (ItemPropertyDescription sourceProperty in mantle.StaticProperties)
-                if (sourceProperty != null)
-                    properties.Add(new ItemPropertyDescription(sourceProperty));
+            {
+                if (sourceProperty == null)
+                    continue;
+
+                FeatureDefinition sourceFeature = sourceProperty.FeatureDefinition;
+                ConditionDefinition sourceCondition = sourceProperty.ConditionDefinition;
+
+                Debug.Log(LogPrefix + "MANTLE PROPERTY " + propertyIndex +
+                    ": Type=" + sourceProperty.Type +
+                    ", AppliesOnItemOnly=" + sourceProperty.AppliesOnItemOnly +
+                    ", Feature=" + (sourceFeature == null ? "<null>" : sourceFeature.Name) +
+                    ", FeatureType=" + (sourceFeature == null ? "<null>" : sourceFeature.GetType().FullName) +
+                    ", Condition=" + (sourceCondition == null ? "<null>" : sourceCondition.Name));
+
+                if (sourceFeature != null)
+                {
+                    DumpDiagnosticMembers("MANTLE FEATURE " + propertyIndex + " [" +
+                        sourceFeature.Name + "]", sourceFeature);
+
+                    object affinityGroups = ReadMember(sourceFeature,
+                        "AffinityGroups", "affinityGroups");
+
+                    IEnumerable groups = affinityGroups as IEnumerable;
+                    int groupIndex = 0;
+
+                    if (groups != null)
+                    {
+                        foreach (object group in groups)
+                        {
+                            if (group != null)
+                            {
+                                DumpDiagnosticMembers(
+                                    "MANTLE SAVE GROUP " + groupIndex, group);
+                            }
+
+                            groupIndex++;
+                        }
+                    }
+
+                    Debug.Log(LogPrefix + "MANTLE SAVE GROUP COUNT=" + groupIndex);
+                }
+
+                if (sourceCondition != null)
+                    DumpDiagnosticMembers("MANTLE CONDITION " + propertyIndex + " [" +
+                        sourceCondition.Name + "]", sourceCondition);
+
+                properties.Add(new ItemPropertyDescription(sourceProperty));
+                propertyIndex++;
+            }
+
+            Debug.Log(LogPrefix + "MANTLE TOTAL STATIC PROPERTIES=" + propertyIndex);
             SetMember(item, "staticProperties", properties);
             SetMember(item, "isUsableDevice", false);
             SetMember(item, "usableDeviceDescription", null);
